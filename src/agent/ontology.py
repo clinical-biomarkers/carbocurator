@@ -9,7 +9,7 @@
 #   - No fuzzy string matching on glycans or cell lines (exact + semantic only); string
 #     similarity does not imply biochemical equivalence.
 #   - Never force a match: an entity that has no equivalent stays unmapped (id = None).
-#   - Type-aware routing: glycan->GSD, disease->DOID, species->NCBI taxonomy,
+#   - Type-aware routing: glycan->bGSL, disease->DOID, species->NCBI taxonomy,
 #     tissue/fluid/circulating-cell->UBERON/CL, cell line->Cellosaurus,
 #     single-gene protein->UniProt, protein complex->Complex Portal.
 
@@ -52,10 +52,10 @@ _EMBED_BATCH = 256
 WORKSPACE_DIR = Path(__file__).parents[2] / "data" / "workspace"
 
 _RESOURCES = {
-    "gsd": {
-        "path": WORKSPACE_DIR / "gsd_terms.txt",
-        "persist": WORKSPACE_DIR / "gsd_vectorstore",
-        "collection": "glycan_structure_dictionary",
+    "bgsl": {
+        "path": WORKSPACE_DIR / "bgsl_terms.txt",
+        "persist": WORKSPACE_DIR / "bgsl_vectorstore",
+        "collection": "bgsl_glycan_terms",
     },
     "doid": {
         "path": WORKSPACE_DIR / "disease_ontology_v2.txt",
@@ -81,19 +81,38 @@ def _get_embeddings():
     return _embeddings
 
 
+# bGSL entries are ' | '-separated "<field>: <value>" pairs, so a field is read by name
+# rather than by position (a term with no synonyms simply omits those fields).
+def _bgsl_field(line: str, field: str) -> str:
+    """Value of one named field in a bGSL entry line, or '' when the field is absent."""
+    for part in (line or "").split(" | "):
+        key, sep, value = part.partition(": ")
+        if sep and key.strip() == field:
+            return value.strip()
+    return ""
+
+
 def _split_name(line: str) -> str:
     """Surface name of an ontology entry: text before the name boundary.
 
-    Split at the EARLIEST of ' | ' (GSD field separator) or ' (' (DOID/UBERON id parenthesis).
-    GSD definitions contain later '(' that must not be mistaken for the name boundary, so the
-    earliest separator — not a fixed precedence — is what delimits the name.
+    bGSL lines lead with 'term: <name>'; DOID/UBERON put the name before the id parenthesis.
+    For the latter, split at the EARLIEST of ' | ' or ' (' — definitions contain later '('
+    that must not be mistaken for the name boundary.
     """
+    if (line or "").startswith("term: "):
+        return _bgsl_field(line, "term")
     idxs = [i for i in (line.find(" | "), line.find(" (")) if i != -1]
     return (line[:min(idxs)] if idxs else line).strip()
 
 
 def _build_exact_dict(kind: str, lines: List[str]) -> Dict[str, str]:
-    """name/synonym (lowercased) -> full entry line. Handles GSD, DOID, UBERON+CL."""
+    """name/synonym (lowercased) -> full entry line. Handles bGSL, DOID, UBERON+CL.
+
+    bGSL indexes the term and its EXACT synonyms only. Abbreviations and broad/narrow/related
+    synonyms are deliberately excluded: they are not equivalent to the term, so promoting them
+    to a deterministic id assignment would silently mis-assign an id. They stay in the embedded
+    document, so they still help the semantic tier surface the right candidate for adjudication.
+    """
     d: Dict[str, str] = {}
     for line in lines:
         if not line.strip():
@@ -102,8 +121,8 @@ def _build_exact_dict(kind: str, lines: List[str]) -> Dict[str, str]:
         if name:
             d.setdefault(name, line)
         # exact synonyms
-        if kind == "gsd" and "Exact synonyms:" in line and "Exact synonyms: None" not in line:
-            syns = line.split("Exact synonyms:")[1].split(" | ")[0]
+        if kind == "bgsl":
+            syns = _bgsl_field(line, "exact_synonyms")
         elif kind == "doid" and "exact synonyms:" in line:
             syns = line.split("exact synonyms:")[1].split("and related")[0]
         elif kind == "uberon" and "Synonyms:" in line:
@@ -117,29 +136,41 @@ def _build_exact_dict(kind: str, lines: List[str]) -> Dict[str, str]:
     return d
 
 
-def _persisted_store_is_stale(kind: str, persist: Path, res: Dict[str, Any]) -> bool:
-    """True if a persisted store predates the GSD: -> bGSL: glycan id switch.
+def _source_fingerprint(path: Path) -> str:
+    """SHA-256 of the term file backing a store."""
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
-    Its documents still embed retired ids, so the semantic tier would hand back
-    entries that parse_gsd_entry can no longer extract an id from. Drop the store
-    so the caller rebuilds it from the current data file.
+
+_FINGERPRINT_FILE = ".source_sha256"
+
+
+def _persisted_store_is_stale(persist: Path, path: Path) -> bool:
+    """True if the persisted store was built from a different version of the term file.
+
+    Each store records the SHA-256 of its source next to the Chroma files. When the term file
+    is regenerated (e.g. a new bGSL release), the recorded hash no longer matches and the
+    store is dropped so the caller reindexes — otherwise the semantic tier would keep handing
+    back retired entries and ids that the parsers can no longer resolve.
     """
-    if kind != "gsd":
-        return False
+    stamp = persist / _FINGERPRINT_FILE
     try:
-        probe = Chroma(
-            persist_directory=str(persist),
-            collection_name=res["collection"],
-            embedding_function=_get_embeddings(),
-        )
-        docs = (probe.get(limit=25, include=["documents"]) or {}).get("documents") or []
-    except Exception:
-        # Can't inspect it — leave it alone rather than discarding a usable store
+        current = _source_fingerprint(path)
+    except OSError:
         return False
-    if not any(_RETIRED_GLYCAN_ID_PREFIX in (d or "") for d in docs):
+    if not stamp.exists():
+        # A store built before this check existed. Adopt it rather than paying to reindex:
+        # it was built from whatever term file was in place, and the stamp it gains here makes
+        # every later change detectable.
+        stamp.write_text(current, encoding="utf-8")
+        return False
+    if stamp.read_text(encoding="utf-8").strip() == current:
         return False
     import shutil
-    del probe
     shutil.rmtree(persist, ignore_errors=True)
     persist.mkdir(parents=True, exist_ok=True)
     return True
@@ -158,7 +189,7 @@ def _init(kind: str) -> None:
 
     persist = Path(res["persist"])
     persist.mkdir(parents=True, exist_ok=True)
-    if any(persist.iterdir()) and not _persisted_store_is_stale(kind, persist, res):
+    if any(persist.iterdir()) and not _persisted_store_is_stale(persist, path):
         _vectorstores[kind] = Chroma(
             persist_directory=str(persist),
             collection_name=res["collection"],
@@ -172,6 +203,7 @@ def _init(kind: str) -> None:
             embedding_function=_get_embeddings(),
         )
         docs = [Document(page_content=ln) for ln in lines]
+        print(f"[ontology] building {kind} vector store from {path.name} ({len(docs)} entries)...")
         try:
             for i in range(0, len(docs), _EMBED_BATCH):
                 store.add_documents(docs[i:i + _EMBED_BATCH])
@@ -182,6 +214,10 @@ def _init(kind: str) -> None:
             del store
             shutil.rmtree(persist, ignore_errors=True)
             raise
+        # Stamp the source hash only after a complete build, so an interrupted build is
+        # never mistaken for an up-to-date store.
+        (persist / _FINGERPRINT_FILE).write_text(_source_fingerprint(path), encoding="utf-8")
+        print(f"[ontology] {kind} vector store ready ({len(docs)} entries).")
         _vectorstores[kind] = store
 
 
@@ -195,7 +231,7 @@ def _semantic(kind: str, query: str, top_k: int = SEMANTIC_TOP_K) -> List[Dict[s
 
 
 def _local_lookup(kind: str, term: str, aliases: Dict[str, str], top_k: int = SEMANTIC_TOP_K) -> Dict[str, Any]:
-    """Exact/alias -> semantic for a file-backed ontology (GSD/DOID/UBERON)."""
+    """Exact/alias -> semantic for a file-backed ontology (bGSL/DOID/UBERON)."""
     _init(kind)
     q = (term or "").strip()
     key = q.lower()
@@ -216,14 +252,13 @@ def _local_lookup(kind: str, term: str, aliases: Dict[str, str], top_k: int = SE
 
 _RE_DOID = re.compile(r"\(DOID:([0-9]+)\)")
 _RE_OBO = re.compile(r"\((UBERON|CL):([0-9]+)\)")
-# Glycan term UUIDs use the bGSL: prefix; "GSD:" is retired.
-_RETIRED_GLYCAN_ID_PREFIX = "GSD:"
-_RE_GSD = re.compile(r"Term UUID:\s*(bGSL:[0-9a-fA-F-]+)")
+# Glycan term ids use the bGSL: prefix; the "GSD:" resource name and prefix are retired.
+_RE_BGSL = re.compile(r"bgsl_id:\s*(bGSL:[0-9a-zA-Z-]+)")
 
 
-def parse_gsd_entry(entry: str) -> Dict[str, Optional[str]]:
-    m = _RE_GSD.search(entry or "")
-    return {"mapped_name": _split_name(entry), "mapped_id": m.group(1) if m else None, "ontology": "GSD"}
+def parse_bgsl_entry(entry: str) -> Dict[str, Optional[str]]:
+    m = _RE_BGSL.search(entry or "")
+    return {"mapped_name": _split_name(entry), "mapped_id": m.group(1) if m else None, "ontology": "bGSL"}
 
 
 def parse_doid_entry(entry: str) -> Dict[str, Optional[str]]:
@@ -394,12 +429,12 @@ def resolve_glycan(term: Optional[str]) -> Dict[str, Any]:
     term = normalize_glycan_term(term)
     if not term:
         return {"status": "none", "query": term}
-    r = _local_lookup("gsd", term, aliases={})
+    r = _local_lookup("bgsl", term, aliases={})
     if r["match_type"] in ("alias", "exact"):
-        return {"query": term, **_from_entry(parse_gsd_entry, r["entry"], r["match_type"])}
+        return {"query": term, **_from_entry(parse_bgsl_entry, r["entry"], r["match_type"])}
     if r["candidates"]:
         return {"status": "candidates", "type": "glycan", "query": term, "candidates": r["candidates"]}
-    return {"status": "none", "query": term, "ontology": "GSD"}
+    return {"status": "none", "query": term, "ontology": "bGSL"}
 
 
 def resolve_disease(term: Optional[str]) -> Dict[str, Any]:
@@ -411,6 +446,24 @@ def resolve_disease(term: Optional[str]) -> Dict[str, Any]:
     if r["candidates"]:
         return {"status": "candidates", "type": "disease", "query": term, "candidates": r["candidates"]}
     return {"status": "none", "query": term, "ontology": "DOID"}
+
+
+# Generic sample words an author appends to an anatomical term ("prostate tissue",
+# "colon biopsies"). UBERON indexes the organ, not the phrase, and the embedding tier ranks
+# "Muscle tissue of prostate"/"Connective tissue of prostate" above "Prostate gland" for such a
+# query — so the head noun is retried as an EXACT lookup. This is suffix removal, not fuzzy
+# matching: the head must itself be a dictionary/alias key or the stripped form is discarded.
+_RE_GENERIC_SAMPLE_SUFFIX = re.compile(
+    r"\s+(tissues?|samples?|specimens?|biopsy|biopsies)$", re.IGNORECASE
+)
+
+
+def _exact_or_alias(kind: str, term: str, aliases: Dict[str, str]) -> Optional[str]:
+    """Alias/exact entry for `term`, without falling through to the embedding tier."""
+    key = (term or "").strip().lower()
+    if not key:
+        return None
+    return aliases.get(key) or _exact_dicts.get(kind, {}).get(key)
 
 
 def resolve_specimen(term: Optional[str]) -> Dict[str, Any]:
@@ -426,13 +479,22 @@ def resolve_specimen(term: Optional[str]) -> Dict[str, Any]:
     r = _local_lookup("uberon", term, aliases=SPECIMEN_ALIASES)
     if r["match_type"] in ("alias", "exact"):
         return {"query": term, "category": "tissue", **_from_entry(parse_obo_entry, r["entry"], r["match_type"])}
+    head = _RE_GENERIC_SAMPLE_SUFFIX.sub("", term.strip()).strip()
+    if head and head.lower() != term.strip().lower():
+        entry = _exact_or_alias("uberon", head, SPECIMEN_ALIASES)
+        if entry:
+            return {"query": term, "category": "tissue",
+                    **_from_entry(parse_obo_entry, entry, "exact_head")}
     if r["candidates"]:
         return {"status": "candidates", "type": "specimen", "query": term,
                 "category": "tissue", "candidates": r["candidates"]}
     return {"status": "none", "query": term, "ontology": "UBERON"}
 
 
-_HUMAN = {"status": "matched", "mapped_name": "Homo sapiens", "mapped_id": "9606", "ontology": "NCBITaxon"}
+# match_type "default" so the runlog tally does not read an unnamed-organism default as a
+# failed lookup — the resolve succeeded, it just did not need the taxonomy service.
+_HUMAN = {"status": "matched", "match_type": "default", "mapped_name": "Homo sapiens",
+          "mapped_id": "9606", "ontology": "NCBITaxon"}
 
 
 def resolve_species(term: Optional[str]) -> Dict[str, Any]:
@@ -459,7 +521,7 @@ def resolve_protein(name: Optional[str], species_name: Optional[str] = None) -> 
 
 
 # Map an accepted adjudication entry (verbatim ontology text) back to id/name by type.
-_ENTRY_PARSER = {"glycan": parse_gsd_entry, "disease": parse_doid_entry, "specimen": parse_obo_entry}
+_ENTRY_PARSER = {"glycan": parse_bgsl_entry, "disease": parse_doid_entry, "specimen": parse_obo_entry}
 
 
 def parse_accepted_entry(entity_type: str, entry: str) -> Dict[str, Optional[str]]:

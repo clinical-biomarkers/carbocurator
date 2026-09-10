@@ -277,8 +277,11 @@ def _dedup_relations(relations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
     Deduplicate relations by key fields with evidence merging.
 
-    Dedup key: (glycan_id, disease_id, disease_annotation, treatment_annotation, direction, specimen.mapped_id, species_id)
+    Dedup key: (glycan_id, disease_id, disease_annotation, direction, specimen.mapped_id, species_id)
     - Merges evidence_locators, metrics, method_names from duplicates
+    - Unions biomarker_role and role_annotations: two rows that collapse here may have come from
+      different role passes (or from a split), and dropping the loser's roles would silently
+      discard the role annotations that the whole per-role extraction exists to produce.
     - Preserves first occurrence of other fields
 
     Input shape expected similar to RelationCandidate / MappedRelation dicts.
@@ -302,7 +305,6 @@ def _dedup_relations(relations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             _norm(str(r.get("glycan_id") or r.get("glycan") or "")),
             _norm(str(r.get("disease_id") or r.get("disease") or "")),
             _norm(str(r.get("disease_annotation") or "")),
-            _norm(str(r.get("treatment_annotation") or "")),
             _norm(str(r.get("direction") or "")),
             specimen_key,
             _norm(str(r.get("species_id") or "")),
@@ -328,6 +330,17 @@ def _dedup_relations(relations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             for method in r.get("method_names", []):
                 if method not in seen[key]["method_names"]:
                     seen[key]["method_names"].append(method)
+
+            # Union roles + role annotations (see docstring)
+            roles = seen[key].setdefault("biomarker_role", [])
+            for role in r.get("biomarker_role") or []:
+                if role not in roles:
+                    roles.append(role)
+            for role, ann in (r.get("role_annotations") or {}).items():
+                seen[key].setdefault("role_annotations", {}).setdefault(role, ann)
+            seen[key]["is_multicomponent"] = bool(seen[key].get("is_multicomponent")) or bool(
+                r.get("is_multicomponent")
+            )
 
     return list(seen.values())
 

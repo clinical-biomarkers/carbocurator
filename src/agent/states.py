@@ -121,11 +121,9 @@ class RelationCandidate(TypedDict, total=False):
     change: Direction                        # "increased"/"decreased"/...
     disease: str                             # surface or provisional norm_id
     disease_annotation: Optional[str]        # disease stage, grade, subtype/severity context
-    treatment_annotation: Optional[str]      # treatment/drug/surgical context
     specimen: Optional[str]
     species: Optional[str]
     protein_name: Optional[str]              # HGNC notation preferred, else common name
-    cazy_enzyme: Optional[str]               # CAZy enzyme (HGNC > common name)
     evidence_sentence_indexes: List[int]     # sentence numbers from corpus_indexed keys
     evidence_locators: List[SentenceIndexed] # populated post-processing
     metrics: List[Metric]
@@ -143,19 +141,19 @@ class SpecimenMapping(TypedDict, total=False):
     mapped_name: Optional[str]
     mapped_id: Optional[str]
     ontology: Optional[str]
+    source: Optional[Literal["extracted", "evidence_backfill", "validator_fix"]]
 
 
 class MappedRelation(TypedDict, total=False):
     glycan_name: Optional[str]                   # original surface form
     glycan_mapped_name: Optional[str]            # preferred name from ontology
-    glycan_id: Optional[str]                     # GSD Term UUID or placeholder
+    glycan_id: Optional[str]                     # bGSL term id or placeholder
     glycan_metadata: Optional[str]               # supplementary descriptors from extraction stage
     glycan_entity_metadata: Optional[GlycanEntityMetadata]  # carry entity metadata (descriptor/alignment/aglycon)
     disease_name: Optional[str]                  # original disease text
     disease_mapped_name: Optional[str]           # preferred disease label
     disease_id: Optional[str]                    # DOID
     disease_annotation: Optional[str]            # disease stage, grade, subtype/severity context
-    treatment_annotation: Optional[str]          # treatment/drug/surgical context
     specimen: Optional[SpecimenMapping]          # consolidated specimen mapping info
     species_name: Optional[str]                  # original species text
     species_mapped_name: Optional[str]           # canonical taxonomy label

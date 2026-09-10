@@ -257,6 +257,9 @@ evidence_sentence_indexes (the supporting <S:n> integers).
 specimen is REQUIRED and must be carried over from the description you were given — the sample the
 measurement was made in (serum, plasma, tissue, ...). Emit null ONLY when the description names no
 sample at all; do not omit the key, and do not drop a specimen the description already stated.
+Carry over species, protein_name, method_names, metrics and disease_annotation (stage/grade/
+subtype/severity, kept OUT of the disease name) in exactly the same way: copy what the description
+states, null otherwise.
 
 role_annotations carries the {label}-specific fields. Fill each from the text; use null when the
 text does not state it (never fabricate):
@@ -285,7 +288,7 @@ DEFINITIONALLY EQUIVALENT to the query. If none is equivalent, return null — n
 "closest" match. Equivalence, not similarity.
 
 Type-specific rules:
-- glycan (GSD): accept only the same motif/structure at the same granularity. REJECT candidates
+- glycan (bGSL): accept only the same motif/structure at the same granularity. REJECT candidates
   that add or drop residues/linkages/composition, or that are more specific/general than the query.
   String similarity does NOT imply equivalence: "6'-sulfated" ≠ "6-sulfated"; "GT1a" ≠ "GT1b";
   "GlcNAc" ≠ "GlcNAc2Man3". When unsure, return null.

@@ -487,37 +487,122 @@ def _assemble_re_text(title, corpus_indexed, section_titles, summarized_sections
     return text[:char_cap]
 
 
+def _absorb(base: Dict[str, Any], rel: Dict[str, Any]) -> None:
+    """Fold `rel` into `base`: union roles, role annotations and evidence."""
+    for role in rel.get("biomarker_role", []):
+        if role not in base.setdefault("biomarker_role", []):
+            base["biomarker_role"].append(role)
+    base.setdefault("role_annotations", {}).update(rel.get("role_annotations", {}) or {})
+    base["is_multicomponent"] = bool(base.get("is_multicomponent")) or bool(rel.get("is_multicomponent"))
+    idxs = list(base.get("evidence_sentence_indexes", []) or [])
+    for i in rel.get("evidence_sentence_indexes", []) or []:
+        if i not in idxs:
+            idxs.append(i)
+    base["evidence_sentence_indexes"] = idxs
+
+
 def _merge_role_relations(relations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Merge relations that share glycan+disease+direction across role passes, so a glycan that
-    plays several roles becomes one relation with a role list and role-keyed annotations."""
+    plays several roles becomes one relation with a role list and role-keyed annotations.
+
+    Two passes. The first keys on the specimen too, because the same glycan measured in serum and
+    in tissue are genuinely different biomarker claims. The second folds any specimen-LESS relation
+    into a specimen-bearing sibling with the same glycan+disease+direction: a null specimen states
+    nothing, so keeping it as a separate row would emit a duplicate claim stripped of the very
+    annotation (specimen with id) the curation is after.
+    """
     merged: Dict[Tuple, Dict[str, Any]] = {}
     for rel in relations:
         key = (
             str(rel.get("glycan", "")).strip().lower(),
             str(rel.get("disease", "")).strip().lower(),
             str(rel.get("change", "")).strip().lower(),
-            str(rel.get("specimen", "")).strip().lower(),
+            str(rel.get("specimen") or "").strip().lower(),
         )
         if key not in merged:
             merged[key] = rel
             continue
-        base = merged[key]
-        for role in rel.get("biomarker_role", []):
-            if role not in base.setdefault("biomarker_role", []):
-                base["biomarker_role"].append(role)
-        base.setdefault("role_annotations", {}).update(rel.get("role_annotations", {}) or {})
-        base["is_multicomponent"] = bool(base.get("is_multicomponent")) or bool(rel.get("is_multicomponent"))
-        # union evidence sentence indexes
-        idxs = list(base.get("evidence_sentence_indexes", []) or [])
-        for i in rel.get("evidence_sentence_indexes", []) or []:
-            if i not in idxs:
-                idxs.append(i)
-        base["evidence_sentence_indexes"] = idxs
-    return list(merged.values())
+        _absorb(merged[key], rel)
+
+    out: List[Dict[str, Any]] = []
+    with_specimen: Dict[Tuple, Dict[str, Any]] = {}
+    for rel in merged.values():
+        core = (
+            str(rel.get("glycan", "")).strip().lower(),
+            str(rel.get("disease", "")).strip().lower(),
+            str(rel.get("change", "")).strip().lower(),
+        )
+        if str(rel.get("specimen") or "").strip():
+            with_specimen.setdefault(core, rel)
+            out.append(rel)
+    for rel in merged.values():
+        if str(rel.get("specimen") or "").strip():
+            continue
+        core = (
+            str(rel.get("glycan", "")).strip().lower(),
+            str(rel.get("disease", "")).strip().lower(),
+            str(rel.get("change", "")).strip().lower(),
+        )
+        host = with_specimen.get(core)
+        if host is not None:
+            _absorb(host, rel)
+        else:
+            out.append(rel)
+    return out
+
+
+# Deterministic specimen backfill.
+#
+# The structure step leaves `specimen` null on most relations even when the supporting sentence
+# names the sample outright, and an unmapped specimen is the single biggest hole in the curation
+# (specimen-with-id is a priority annotation). This recovers the unambiguous cases WITHOUT
+# touching the prompts.
+#
+# Only BODY FLUIDS are recovered. Organ names are deliberately excluded: "liver", "colon",
+# "breast" and friends appear inside disease names ("liver cirrhosis", "breast cancer") far more
+# often than as the sample, so recovering them would invent specimens. Fluids never occur inside
+# a disease name. Every surface form below is already a SPECIMEN_ALIASES key, so a backfilled
+# specimen is guaranteed to resolve to a UBERON id through the normal N05 path — no new
+# vocabulary, no fuzzy matching, and the relation still goes through ontology resolution.
+_FLUID_SPECIMEN_SURFACES = [
+    "cerebrospinal fluid", "synovial fluid", "peripheral blood", "whole blood",
+    "blood serum", "blood plasma", "serum", "sera", "plasma", "blood",
+    "urine", "saliva", "csf",
+]
+# longest first so "blood serum" wins over "serum"/"blood"
+_RE_FLUID = re.compile(
+    r"\b(" + "|".join(re.escape(t) for t in sorted(_FLUID_SPECIMEN_SURFACES, key=len, reverse=True)) + r")\b",
+    re.IGNORECASE,
+)
+
+
+def _backfill_specimen_from_evidence(evidence_texts: List[str]) -> Optional[str]:
+    """The one body fluid named in this relation's own evidence, or None.
+
+    Abstains when the evidence names two different fluids (serum AND cerebrospinal fluid), since
+    there is then no way to tell which one the measurement was made in.
+    """
+    text = " ".join(t for t in evidence_texts if t)
+    if not text:
+        return None
+    found: List[str] = []
+    concepts = set()
+    for m in _RE_FLUID.finditer(text):
+        surface = m.group(1).lower()
+        entry = onto.SPECIMEN_ALIASES.get(surface)
+        if entry is None:
+            continue
+        if entry not in concepts:
+            concepts.add(entry)
+            found.append(surface)
+    if len(concepts) != 1:
+        return None
+    return found[0]
 
 
 def _postprocess_relations(extracted: List[Dict[str, Any]], corpus_indexed: Dict[str, Any]) -> None:
-    """In place: resolve evidence locators, normalize methods/metrics, detect negation."""
+    """In place: resolve evidence locators, normalize methods/metrics, detect negation, and
+    backfill an unambiguous body-fluid specimen when the extractor left one out."""
     index_lookup = build_index_lookup(corpus_indexed)
     for rel in extracted:
         sentence_indexes = rel.get("evidence_sentence_indexes", []) or []
@@ -555,6 +640,11 @@ def _postprocess_relations(extracted: List[Dict[str, Any]], corpus_indexed: Dict
             ev_txt = " ".join(t for t in evidence_texts if t)
             hedges = negation_hedge_detector(ev_txt) if ev_txt else {}
             rel["negated_or_hedged"] = bool(hedges.get("negated") or hedges.get("hedged"))
+        if not str(rel.get("specimen") or "").strip():
+            recovered = _backfill_specimen_from_evidence(evidence_texts)
+            if recovered:
+                rel["specimen"] = recovered
+                rel["specimen_source"] = "evidence_backfill"
 
 
 def run_role_driven_re(state, re_text, corpus_indexed, entities, node_prefix):
@@ -787,6 +877,9 @@ def node_n05_mapper(state: AgentState) -> AgentState:
                 "mapped_id": sp_id,
                 "category": rr["specimen"].get("category"),
                 "ontology": sp_onto,
+                # "extracted" = the model put it in the relation; "evidence_backfill" = recovered
+                # deterministically from the relation's own evidence sentences.
+                "source": r.get("specimen_source") or ("extracted" if r.get("specimen") else None),
             },
             "species_name": species_res.get("query"),
             "species_mapped_name": species_res.get("mapped_name"),
@@ -832,6 +925,7 @@ def _specimen_from_text(text: Optional[str]) -> Optional[Dict[str, Any]]:
         "mapped_id": res.get("mapped_id") if matched else None,
         "category": res.get("category"),
         "ontology": res.get("ontology") if matched else None,
+        "source": "validator_fix",
     }
 
 
@@ -974,7 +1068,6 @@ def node_n06_validate_refine(state: AgentState) -> AgentState:
                         refined_rel["disease_mapped_name"] = split_rel.get("disease_mapped_name") or rel.get("disease_mapped_name")
                         refined_rel["disease_id"] = split_rel.get("disease_id") or rel.get("disease_id")
                         refined_rel["disease_annotation"] = split_rel.get("disease_annotation") or rel.get("disease_annotation")
-                        refined_rel["treatment_annotation"] = split_rel.get("treatment_annotation") or rel.get("treatment_annotation")
                         split_specimen = _specimen_from_text(split_rel.get("specimen"))
                         if split_specimen is not None:
                             refined_rel["specimen"] = split_specimen

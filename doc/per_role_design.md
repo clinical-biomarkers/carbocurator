@@ -23,9 +23,10 @@ the small `gpt-oss:20b` model.
     N03/N03a NER        glycan entities, exclusion rules apply
     N04/N04a RE         ROLE-DRIVEN, three steps in one node:
         (1) role-ID     which of 7 roles are present + which glycans each + multicomponent
-        (2) describe    per present role: role-specific guided questions + required/optional field list
+        (2) describe    per present role: role-specific guided questions (these are written to
+                        cover that role's required fields, so the prose carries them)
         (3) structure   per present role: grammar-constrained JSON with that role's schema
-    N05 Ontology        DETERMINISTIC (previously cancelled the LLM tool-calling loop): exact/alias -> semantic(top-k>5)
+    N05 Ontology        DETERMINISTIC (previously cancelled the LLM tool-calling loop): exact/alias -> semantic(top-k=8)
                         -> single bounded adjudication call for semantic-only hits. Role/type-aware
                         routing (uniprot vs complex; uberon vs CL vs cellosaurus; disease-tissue ->
                         nearest non-disease specimen + annotation). No fuzzy match on glycans/cell lines.
@@ -37,7 +38,7 @@ the small `gpt-oss:20b` model.
 - Reject: animal/cell-line-model & biochemical (tissue/cell) studies; bioengineering of
   non-natural glycans/proteins/antibodies (unless the protein/antibody is a therapeutic/exposure
   agent); assay/pipeline-development papers; reviews (semantic, not string match).
-- Glycans: exact -> semantic only (NO fuzzy). Adjectives become "<adj> glycan"
+- Glycans: exact (bGSL term + exact synonyms) -> semantic only (NO fuzzy). Adjectives become "<adj> glycan"
   (sialylated -> sialylated glycan). Glycan term carries no protein/tissue
   (asialotransferrin -> asialylated glycan + transferrin; Tn-MUC1 -> Tn antigen + MUC1).
 - Undecipherable peak labels (GP20, IGP33) excluded at NER.
@@ -54,7 +55,7 @@ the small `gpt-oss:20b` model.
 - `prompts.py` screening/NER hardening; ontology adjudication sub-prompts; role-shared RE preamble
 - `schemas.py` per-role structure schema builder
 - `states.py` biomarker_role: List[str]; role_annotations; is_multicomponent
-- `ontology.py` NEW — deterministic resolvers (rewritten from tools.py); top-k>5; routing
+- `ontology.py` NEW — deterministic resolvers (rewritten from tools.py); top-k=8; routing
 - `graph.py` role-driven N04/N04a; deterministic N05; remove N07; rewire; export subset
 - `utils.py` normalize_parsed_strings (post-parse)
 - `tests/unit_tests/test_roles.py` NEW — role schema selection, glycan adjective normalization, post-parse normalization
