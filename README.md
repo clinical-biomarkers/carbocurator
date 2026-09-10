@@ -165,11 +165,21 @@ The Slurm script loads an Ollama module, starts the Ollama server, and executes 
 |-- data
 |   |-- raw
 |   |   `-- abstracts                  # PubMed abstract JSONL inputs
-|   `-- processed
-|       `-- curation                   # Batched curation outputs
+|   |-- processed
+|   |   `-- curation                   # Batched curation outputs
+|   `-- workspace                      # Ontology term files + Chroma stores
+|       |-- bgsl_terms.txt             # glycan lexicon (built from a bGSL release TSV)
+|       |-- bgsl_vectorstore/
+|       |-- disease_ontology_v2.txt
+|       |-- doid_vectorstore/
+|       |-- uberon_terms.txt
+|       `-- uberon_vectorstore/
 |-- logs                               # Slurm stdout/stderr
 |-- scripts
 |   |-- fetch_abstracts.py             # PubMed query + abstract ingestion
+|   |-- build_bgsl_terms.py            # bGSL release TSV -> bgsl_terms.txt
+|   |-- inspect_curation_run.py        # sanity report for one run directory
+|   |-- compare_curation_runs.py       # A/B two runs over the same input
 |   `-- 04_utils                       # XML/fulltext helper scripts
 |-- src
 |   `-- agent
@@ -180,7 +190,8 @@ The Slurm script loads an Ollama module, starts the Ollama server, and executes 
 |       |-- states.py                  # AgentState typed model
 |       |-- ontology.py                # Deterministic ontology resolvers (exact/alias/semantic)
 |       |-- utils.py                   # Retrieval/indexing/normalization helpers
-|       `-- vectorstores               # Local ontology resources/chroma stores
+|       |-- aliases.py                 # Curated high-frequency ontology aliases
+|       `-- adapters                   # Ollama chat + Chroma embedding adapters
 `-- tests
 		|-- integration_tests
 		`-- unit_tests
@@ -204,15 +215,16 @@ glycan term pure (no protein/tissue names; bare adjectives become `<adjective> g
 4. `N04/N04a` Relation Extraction (role-driven)
 Three simple steps so each call stays within the small model's limits:
 - role identification: which of the 7 BEST biomarker roles the article supports, and the glycans for each;
-- per-role *describe*: role-specific guided questions + definition + the role's required/optional fields;
+- per-role *describe*: the role definition plus its guided questions, which are written to
+  cover that role's required fields;
 - per-role *structure*: grammar-constrained JSON with that role's schema.
 Roles are a non-exclusive list, so a glycan playing several roles yields one relation with a role
 list and role-keyed annotations. Role specs live in `src/agent/roles.py` (from `biomarker.md`).
 
 5. `N05_OntologyMapper` (deterministic)
 No LLM tool-calling loop. Each entity is resolved by exact/alias lookup, then semantic search
-(top-k > 5); only semantic-only hits go to a single bounded adjudication call. Type-aware routing:
-- glycan → GSD (exact + semantic only; **no fuzzy match**)
+(top-k = 8); only semantic-only hits go to a single bounded adjudication call. Type-aware routing:
+- glycan → bGSL (exact term/exact-synonym match + semantic only; **no fuzzy match**)
 - disease → DOID
 - specimen → UBERON/CL (tissue/organ/fluid/circulating cell) or Cellosaurus (cell line)
 - species → NCBI Taxonomy
@@ -236,6 +248,40 @@ python scripts/fetch_abstracts.py
 
 Outputs are written under `data/raw/abstracts/` (PMIDs, query translation, and abstracts JSONL).
 
+### Updating the bGSL glycan lexicon
+
+The glycan resource is bGSL (Biomarker Glycan Structure Lexicon); the earlier name GSD is retired.
+To adopt a new bGSL release, drop its text-mining TSV into `data/workspace/` and rebuild:
+
+```sh
+python scripts/build_bgsl_terms.py
+```
+
+This writes `data/workspace/bgsl_terms.txt`, one term per line with every field labelled by its
+TSV header name (`term`, `bgsl_id`, `exact_synonyms`, `abbreviations`, `broad_synonyms`,
+`narrow_synonyms`, `related_synonyms`, `description`). Rows flagged `hidden` in the release are
+excluded together with their synonyms and abbreviations — they are hyper-specific forms that would
+push the wording an author actually used out of a top-k retrieval.
+
+The vector store rebuilds itself on the next run: each Chroma store keeps a `.source_sha256` stamp
+of the term file it was built from, and a mismatch discards and reindexes it.
+
+Glycan lookup is **exact term or exact synonym first, then semantic retrieval** (top-k = 8) with a
+single bounded adjudication call. Abbreviations and broad/narrow/related synonyms are deliberately
+NOT indexed for exact matching — they are not equivalents, so they must not assign an id on their
+own — but they stay in the embedded document, so they still pull the right candidate into the
+semantic tier. There is no fuzzy string matching anywhere in glycan resolution.
+
+### Inspecting a run
+
+```sh
+python scripts/inspect_curation_run.py <run_name>
+```
+
+```sh
+python scripts/compare_curation_runs.py <run_a> <run_b>
+```
+
 <p align="right"><a href="#readme-top">back to top ^</a></p>
 
 ## Data
@@ -246,7 +292,7 @@ Outputs are written under `data/raw/abstracts/` (PMIDs, query translation, and a
 | --- | --- | --- |
 | PubMed | Primary literature discovery + abstracts | NCBI Entrez via `scripts/fetch_abstracts.py` |
 | PubMed Central (PMC) | Full-text retrieval for selected PMCID articles | Entrez `efetch(db="pmc")` in `utils.retrieve_pmc_fulltext` |
-| Glycan Structure Dictionary (GSD) | Glycan term mapping target | Local text resource + Chroma in `src/agent/vectorstores/` |
+| bGSL (Biomarker Glycan Structure Lexicon; supersedes the retired GSD) | Glycan term mapping target | `data/workspace/bgsl_terms.txt` + Chroma in `data/workspace/bgsl_vectorstore/` |
 | Disease Ontology (DOID) | Disease normalization | Local text resource + Chroma |
 | Uberon / CL | Specimen and anatomy normalization | Local text resource + Chroma |
 | Cellosaurus | Cell line normalization | REST API lookup |
@@ -318,7 +364,7 @@ Example relation snippet:
 {
 	"glycan_name": "core fucosylation",
 	"glycan_mapped_name": "core fucosylated N-glycan",
-	"glycan_id": "GSD:...",
+	"glycan_id": "bGSL:...",
 	"disease_name": "hepatocellular carcinoma",
 	"disease_mapped_name": "hepatocellular carcinoma",
 	"disease_id": "DOID:684",
