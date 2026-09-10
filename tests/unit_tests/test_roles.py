@@ -37,6 +37,7 @@ def test_role_schema_rejects_missing_required_annotation():
     sch = schemas.build_structure_schema("predictive")
     good = {"relations": [{
         "glycan": "sLeA", "disease": "colorectal cancer", "change": "increased",
+        "specimen": "serum",
         "evidence_sentence_indexes": [3],
         "role_annotations": {
             "medical_product_or_exposure_agent": "anti-EGFR", "effect_type": "favorable",
@@ -77,19 +78,38 @@ def test_cell_line_heuristic():
 
 
 def test_entry_parsers():
-    assert ontology.parse_gsd_entry("core fucosylation | Term UUID: GSD:abc-123 | x")["mapped_id"] == "GSD:abc-123"
+    entry = "term: core-fucosylated glycan | bgsl_id: bGSL:abc-123 | abbreviations: CF"
+    assert ontology.parse_bgsl_entry(entry)["mapped_id"] == "bGSL:abc-123"
+    assert ontology.parse_bgsl_entry(entry)["ontology"] == "bGSL"
     assert ontology.parse_doid_entry("Breast cancer (DOID:1612) is ...")["mapped_id"] == "DOID:1612"
     assert ontology.parse_obo_entry("Blood serum (UBERON:0001977) - ...")["mapped_id"] == "UBERON:0001977"
     assert ontology.parse_obo_entry("Lymphocyte (CL:0000542) - ...")["mapped_id"] == "CL:0000542"
 
 
-def test_gsd_name_not_polluted_by_definition_parenthesis():
-    # GSD definitions contain later "(...)"; the preferred name must be the text before the first
-    # " | ", never truncated at a parenthesis buried in the definition.
-    entry = ("Tn antigen | Term UUID: GSD:25e2c658 | GSD ID: GSD000167 | "
-             "Definition: an N-acetyl-D-galactosamine (GalNAc) with alpha-configuration")
+def test_bgsl_name_not_polluted_by_description_parenthesis():
+    # bGSL descriptions contain "(...)"; the preferred name is the whole `term:` field value,
+    # never truncated at a parenthesis buried in a later field.
+    entry = ("term: Tn antigen | bgsl_id: bGSL:25e2c658 | exact_synonyms: Tn | "
+             "description: an N-acetyl-D-galactosamine (GalNAc) with alpha-configuration")
     assert ontology._split_name(entry) == "Tn antigen"
-    assert ontology.parse_gsd_entry(entry)["mapped_name"] == "Tn antigen"
+    assert ontology.parse_bgsl_entry(entry)["mapped_name"] == "Tn antigen"
+
+
+def test_bgsl_exact_dict_indexes_term_and_exact_synonyms_only():
+    # Only the term and its exact synonyms may assign an id deterministically. Abbreviations
+    # and broad/narrow/related synonyms are not equivalents, so they must not be indexed.
+    line = ("term: Lewis x | bgsl_id: bGSL:1 | exact_synonyms: Le(x); CD15 | abbreviations: LeX | "
+            "broad_synonyms: fucosylated glycan | narrow_synonyms: sialyl Lewis x | "
+            "related_synonyms: Lewis y | description: a fucosylated motif")
+    d = ontology._build_exact_dict("bgsl", [line])
+    assert set(d) == {"lewis x", "le(x)", "cd15"}
+
+
+def test_bgsl_field_reads_by_name_not_position():
+    line = "term: Gb3 | bgsl_id: bGSL:2 | narrow_synonyms: Gb3Cer"
+    assert ontology._bgsl_field(line, "term") == "Gb3"
+    assert ontology._bgsl_field(line, "narrow_synonyms") == "Gb3Cer"
+    assert ontology._bgsl_field(line, "exact_synonyms") == ""
 
 
 # --------------------------------------------------------------------------- normalization
@@ -114,3 +134,92 @@ def test_normalization_must_run_after_parse_not_before():
 def test_normalize_collapses_whitespace_and_zero_width():
     out = utils.normalize_parsed_strings({"x": "a​ b\n\n c"})
     assert out["x"] == "a b c"
+
+
+# --------------------------------------------------------------- N04 post-processing
+
+
+@pytest.fixture(scope="module")
+def graph_mod():
+    """graph.py imported lazily: it builds model handles and reads config.yaml at import."""
+    return pytest.importorskip("graph")
+
+
+@pytest.mark.parametrize("evidence,expected", [
+    ("Serum IgG galactosylation was decreased in RA patients.", "serum"),
+    ("Levels were measured in plasma samples from 120 patients.", "plasma"),
+    ("Peripheral blood was collected at baseline.", "peripheral blood"),
+    ("Blood serum samples were analysed.", "blood serum"),
+    # two different fluids -> no way to tell which one was measured
+    ("We measured the marker in serum and in cerebrospinal fluid.", None),
+    # organ names are never recovered: they sit inside disease names far too often
+    ("Tumour tissue from the liver showed increased sialylation.", None),
+    ("", None),
+])
+def test_specimen_backfill_recovers_only_unambiguous_fluids(graph_mod, evidence, expected):
+    assert graph_mod._backfill_specimen_from_evidence([evidence]) == expected
+
+
+def test_specimen_backfill_surfaces_are_all_resolvable(graph_mod):
+    # Every backfill surface must be an alias, otherwise a recovered specimen would arrive
+    # at N05 with no id — which is the hole the backfill exists to close.
+    for surface in graph_mod._FLUID_SPECIMEN_SURFACES:
+        assert surface in ontology.SPECIMEN_ALIASES, surface
+
+
+def test_merge_folds_specimenless_relation_into_specimen_bearing_sibling(graph_mod):
+    base = {"glycan": "Lewis x", "disease": "colorectal cancer", "change": "increased",
+            "specimen": "serum", "biomarker_role": ["diagnostic"],
+            "role_annotations": {"diagnostic": {"target_condition": "CRC"}},
+            "evidence_sentence_indexes": [3]}
+    orphan = {"glycan": "Lewis x", "disease": "colorectal cancer", "change": "increased",
+              "specimen": None, "biomarker_role": ["prognostic"],
+              "role_annotations": {"prognostic": {"existing_condition": "CRC"}},
+              "evidence_sentence_indexes": [7]}
+    out = graph_mod._merge_role_relations([base, orphan])
+    assert len(out) == 1
+    assert sorted(out[0]["biomarker_role"]) == ["diagnostic", "prognostic"]
+    assert sorted(out[0]["role_annotations"]) == ["diagnostic", "prognostic"]
+    assert out[0]["specimen"] == "serum"
+    assert out[0]["evidence_sentence_indexes"] == [3, 7]
+
+
+def test_merge_keeps_distinct_specimens_apart(graph_mod):
+    a = {"glycan": "Lewis x", "disease": "crc", "change": "increased", "specimen": "serum",
+         "biomarker_role": ["diagnostic"], "role_annotations": {}, "evidence_sentence_indexes": []}
+    b = dict(a, specimen="tissue", biomarker_role=["prognostic"])
+    assert len(graph_mod._merge_role_relations([a, b])) == 2
+
+
+def test_dedup_unions_roles_and_annotations():
+    a = {"glycan_id": "bGSL:1", "disease_id": "DOID:1", "direction": "increased",
+         "specimen": {"mapped_id": "UBERON:0001977"}, "species_id": "9606",
+         "biomarker_role": ["diagnostic"], "role_annotations": {"diagnostic": {"x": 1}}}
+    b = {**a, "biomarker_role": ["monitoring"], "role_annotations": {"monitoring": {"y": 2}},
+         "is_multicomponent": True}
+    out = utils._dedup_relations([a, b])
+    assert len(out) == 1
+    assert sorted(out[0]["biomarker_role"]) == ["diagnostic", "monitoring"]
+    assert sorted(out[0]["role_annotations"]) == ["diagnostic", "monitoring"]
+    assert out[0]["is_multicomponent"] is True
+
+
+# --------------------------------------------------------- specimen suffix handling
+
+def test_generic_sample_suffix_is_stripped_for_head_lookup():
+    rx = ontology._RE_GENERIC_SAMPLE_SUFFIX
+    assert rx.sub("", "prostate tissue") == "prostate"
+    assert rx.sub("", "colon biopsies") == "colon"
+    assert rx.sub("", "serum samples") == "serum"
+    assert rx.sub("", "tissue microarray") == "tissue microarray"   # not a trailing suffix
+    assert rx.sub("", "connective tissue") == "connective"          # head is not a key -> discarded
+
+
+def test_exact_or_alias_does_not_fall_through_to_embeddings(monkeypatch):
+    # _exact_or_alias must never trigger a vector search: it is the cheap retry after the
+    # primary lookup already paid for one.
+    def boom(*a, **k):  # pragma: no cover - only runs on regression
+        raise AssertionError("semantic search must not be called here")
+    monkeypatch.setattr(ontology, "_semantic", boom)
+    assert ontology._exact_or_alias("uberon", "serum", ontology.SPECIMEN_ALIASES)
+    assert ontology._exact_or_alias("uberon", "definitely-not-a-term", ontology.SPECIMEN_ALIASES) is None
