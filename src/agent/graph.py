@@ -86,7 +86,7 @@ from utils import (
 
     # N04 — Relation helpers
     negation_hedge_detector,
-    normalize_method_names,
+    normalize_measurement_methods,
 )
 
 
@@ -487,8 +487,16 @@ def _assemble_re_text(title, corpus_indexed, section_titles, summarized_sections
     return text[:char_cap]
 
 
+# Free-text/pass-through fields the folded relation may carry when the host does not. The host
+# always wins a conflict; this only fills blanks, so folding can never overwrite an extraction.
+_ABSORB_FILL_IF_BLANK = (
+    "sample_preparation", "specimen_annotation", "glycan_metadata", "protein_name", "species",
+)
+_ABSORB_UNION_LISTS = ("measurement_method", "metrics")
+
+
 def _absorb(base: Dict[str, Any], rel: Dict[str, Any]) -> None:
-    """Fold `rel` into `base`: union roles, role annotations and evidence."""
+    """Fold `rel` into `base`: union roles, role annotations, evidence and list fields."""
     for role in rel.get("biomarker_role", []):
         if role not in base.setdefault("biomarker_role", []):
             base["biomarker_role"].append(role)
@@ -499,6 +507,16 @@ def _absorb(base: Dict[str, Any], rel: Dict[str, Any]) -> None:
         if i not in idxs:
             idxs.append(i)
     base["evidence_sentence_indexes"] = idxs
+    for key in _ABSORB_FILL_IF_BLANK:
+        if not base.get(key) and rel.get(key):
+            base[key] = rel[key]
+    for key in _ABSORB_UNION_LISTS:
+        merged_list = list(base.get(key) or [])
+        for item in rel.get(key) or []:
+            if item not in merged_list:
+                merged_list.append(item)
+        if merged_list:
+            base[key] = merged_list
 
 
 def _merge_role_relations(relations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -631,7 +649,7 @@ def _postprocess_relations(extracted: List[Dict[str, Any]], corpus_indexed: Dict
         rel["evidence_locators"] = evidence_locators
         if normalized_indexes:
             rel["evidence_sentence_indexes"] = normalized_indexes
-        rel["method_names"] = normalize_method_names(rel.get("method_names") or [])
+        rel["measurement_method"] = normalize_measurement_methods(rel.get("measurement_method") or [])
         rel["metrics"] = [
             {"name": m.get("name", ""), "value": m.get("value"), "raw": m.get("raw")}
             for m in (rel.get("metrics", []) or [])
@@ -870,9 +888,9 @@ def node_n05_mapper(state: AgentState) -> AgentState:
             "disease_name": r.get("disease"),
             "disease_mapped_name": d_name,
             "disease_id": d_id,
-            "disease_annotation": r.get("disease_annotation"),
             "specimen": {
                 "original": r.get("specimen"),
+                "annotation": r.get("specimen_annotation"),
                 "mapped_name": sp_name,
                 "mapped_id": sp_id,
                 "category": rr["specimen"].get("category"),
@@ -881,6 +899,7 @@ def node_n05_mapper(state: AgentState) -> AgentState:
                 # deterministically from the relation's own evidence sentences.
                 "source": r.get("specimen_source") or ("extracted" if r.get("specimen") else None),
             },
+            "sample_preparation": r.get("sample_preparation"),
             "species_name": species_res.get("query"),
             "species_mapped_name": species_res.get("mapped_name"),
             "species_id": species_res.get("mapped_id"),
@@ -893,7 +912,7 @@ def node_n05_mapper(state: AgentState) -> AgentState:
             "direction": r.get("change") or r.get("direction"),
             "evidence_locators": r.get("evidence_locators", []),
             "metrics": r.get("metrics", []),
-            "method_names": r.get("method_names", []),
+            "measurement_method": r.get("measurement_method", []),
             "negated_or_hedged": r.get("negated_or_hedged", False),
             "notes": None,
         })
@@ -907,7 +926,7 @@ def node_n05_mapper(state: AgentState) -> AgentState:
 
 
 # N06 — Validate & Refine
-def _specimen_from_text(text: Optional[str]) -> Optional[Dict[str, Any]]:
+def _specimen_from_text(text: Optional[str], annotation: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """Build the mapped-specimen shape from a validator-supplied specimen string.
 
     n05 has already run, so there is no adjudicator left to arbitrate semantic
@@ -921,6 +940,7 @@ def _specimen_from_text(text: Optional[str]) -> Optional[Dict[str, Any]]:
     matched = res.get("status") == "matched"
     return {
         "original": text,
+        "annotation": annotation,
         "mapped_name": res.get("mapped_name") if matched else None,
         "mapped_id": res.get("mapped_id") if matched else None,
         "category": res.get("category"),
@@ -1003,7 +1023,6 @@ def node_n06_validate_refine(state: AgentState) -> AgentState:
             "disease_name": rel.get("disease_name"),
             "disease_mapped_name": rel.get("disease_mapped_name"),
             "disease_id": rel.get("disease_id") or "unmapped",
-            "disease_annotation": rel.get("disease_annotation"),
             "specimen": specimen_info,
             "species_name": rel.get("species_name"),
             "species_mapped_name": rel.get("species_mapped_name"),
@@ -1014,9 +1033,12 @@ def node_n06_validate_refine(state: AgentState) -> AgentState:
             "biomarker_role": rel.get("biomarker_role", []),
             "role_annotations": rel.get("role_annotations", {}),
             "role_required_evidence": _role_required_evidence(rel.get("biomarker_role", [])),
+            # The validator must know it is judging ONE COMPONENT of a panel, not a standalone
+            # marker — without this it rejects components for "not distinguishing disease alone".
+            "is_multicomponent": bool(rel.get("is_multicomponent")),
             "direction": rel.get("direction"),
             "metrics": rel.get("metrics", []),
-            "method_names": rel.get("method_names", []),
+            "measurement_method": rel.get("measurement_method", []),
             "evidence_sentences": evidence_sentences,
             "title": doc.get("title", ""),
             "abstract": doc.get("abstract", "")[:4000]  # First 4000 chars for context
@@ -1067,8 +1089,9 @@ def node_n06_validate_refine(state: AgentState) -> AgentState:
                         refined_rel["disease_name"] = split_rel.get("disease_name") or rel.get("disease_name")
                         refined_rel["disease_mapped_name"] = split_rel.get("disease_mapped_name") or rel.get("disease_mapped_name")
                         refined_rel["disease_id"] = split_rel.get("disease_id") or rel.get("disease_id")
-                        refined_rel["disease_annotation"] = split_rel.get("disease_annotation") or rel.get("disease_annotation")
-                        split_specimen = _specimen_from_text(split_rel.get("specimen"))
+                        split_specimen = _specimen_from_text(
+                            split_rel.get("specimen"), (rel.get("specimen") or {}).get("annotation")
+                        )
                         if split_specimen is not None:
                             refined_rel["specimen"] = split_specimen
                         refined_rel["species_name"] = split_rel.get("species_name") or rel.get("species_name")
@@ -1086,7 +1109,9 @@ def node_n06_validate_refine(state: AgentState) -> AgentState:
             elif action == "fix":
                 # Apply fixes (glycan normalization, and a specimen the extractor missed)
                 refined_rel = deepcopy(rel)
-                fixed_specimen = _specimen_from_text(val_rel.get("specimen_fix"))
+                fixed_specimen = _specimen_from_text(
+                    val_rel.get("specimen_fix"), (rel.get("specimen") or {}).get("annotation")
+                )
                 if fixed_specimen is not None and not (rel.get("specimen") or {}).get("original"):
                     refined_rel["specimen"] = fixed_specimen
                 glycan_normalized = val_rel.get("glycan_normalized")
@@ -1296,8 +1321,8 @@ def node_n08_exporter(state: AgentState) -> AgentState:
             "disease_name": rel.get("disease_name"),
             "disease_mapped_name": rel.get("disease_mapped_name"),
             "disease_id": rel.get("disease_id"),
-            "disease_annotation": rel.get("disease_annotation"),
             "specimen": rel.get("specimen"),
+            "sample_preparation": rel.get("sample_preparation"),
             "species_name": rel.get("species_name"),
             "species_mapped_name": rel.get("species_mapped_name"),
             "species_id": rel.get("species_id"),
@@ -1309,7 +1334,7 @@ def node_n08_exporter(state: AgentState) -> AgentState:
             "is_multicomponent": bool(rel.get("is_multicomponent")),
             "direction": rel.get("direction"),
             "metrics": rel.get("metrics", []),
-            "method_names": rel.get("method_names", []),
+            "measurement_method": rel.get("measurement_method", []),
             "negated_or_hedged": rel.get("negated_or_hedged", False),
             "evidence_sentences": evidence_sentences,
         }
@@ -1337,6 +1362,12 @@ def node_n08_exporter(state: AgentState) -> AgentState:
             "relations_final": len(cleaned_relations),
             "violations": len(violations)
         },
+        # Panels that lost every component but one: the surviving row still claims panel
+        # membership, so a rising count here means the validator is judging components
+        # against a whole-panel standard again.
+        "single_survivor_panel": bool(
+            len(cleaned_relations) == 1 and cleaned_relations[0].get("is_multicomponent")
+        ),
         "role_distribution": {
             role: sum(1 for rel in cleaned_relations if role in (rel.get("biomarker_role") or []))
             for role in ROLE_LIST

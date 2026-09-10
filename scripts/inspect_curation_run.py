@@ -167,12 +167,18 @@ def main() -> None:
     print(f"    specimen text present    {spo:5d} / {n}  {pct(spo, n)}")
     print(f"    specimen_id (UBERON/CL)  {spi:5d} / {n}  {pct(spi, n)}   <- specimen with id")
     print(f"    specimen missing but a specimen word is in the evidence: {spec_recoverable}")
+    spa = sum(1 for r in rels if (r.get("specimen") or {}).get("annotation"))
+    print(f"    specimen_annotation set  {spa:5d} / {n}  {pct(spa, n)}")
+    src = collections.Counter((r.get("specimen") or {}).get("source") for r in rels)
+    print(f"    specimen provenance      {dict(src)}")
+    panels = sum(1 for r in runlogs if r.get("single_survivor_panel"))
+    print(f"    articles where a panel lost every component but one: {panels}")
     print(f"    species_id               {filled('species_id'):5d} / {n}  {pct(filled('species_id'), n)}")
     print(f"    protein_id               {filled('protein_id'):5d} / {n}  {pct(filled('protein_id'), n)}")
 
     print("\n  other field fill rates:")
-    for k in ("glycan_metadata", "disease_annotation", "species_name", "protein_name",
-              "direction", "metrics", "method_names", "is_multicomponent",
+    for k in ("glycan_metadata", "species_name", "protein_name", "sample_preparation",
+              "direction", "metrics", "measurement_method", "is_multicomponent",
               "negated_or_hedged", "evidence_sentences"):
         v = filled(k)
         print(f"    {k:24s} {v:5d} / {n}  {pct(v, n)}")

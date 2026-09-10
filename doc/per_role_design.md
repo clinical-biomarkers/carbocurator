@@ -30,7 +30,8 @@ the small `gpt-oss:20b` model.
                         -> single bounded adjudication call for semantic-only hits. Role/type-aware
                         routing (uniprot vs complex; uberon vs CL vs cellosaurus; disease-tissue ->
                         nearest non-disease specimen + annotation). No fuzzy match on glycans/cell lines.
-    N06 Validate/Refine per-relation, role-aware
+    N06 Validate/Refine per-relation, role-aware; sees is_multicomponent so a panel COMPONENT is
+                        judged on membership, not on whether it discriminates alone
     N07 Export          role_annotations subset per row
 
 ## Key rules
@@ -46,6 +47,12 @@ the small `gpt-oss:20b` model.
   (CSF -> cerebrospinal fluid); disease tissue -> nearest non-disease term + annotation
   (breast tumor -> breast + "tumor"); tissue microarray -> the specific tissue.
 - Ontology matching never forces a match (null is allowed).
+- Every field the structure prompt names is required-but-nullable in the schema: grammar-constrained
+  decoding omits optional properties, so an optional field the prompt asks for comes back empty.
+- specimen carries the anatomy; a disease/state qualifier goes to specimen_annotation
+  ("breast tumor" -> specimen "breast" + annotation "tumor").
+- sample_preparation (collection -> measurement) and measurement_method (instrument/assay, never
+  the statistical model) are pass-through annotations; sample_preparation is not QC-ed.
 - Normalization of LLM output applied to parsed string values (post-parse), never to raw JSON.
 - Bug-fix hygiene: replace a failed fix, do not stack fail-safes.
 

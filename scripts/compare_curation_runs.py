@@ -60,8 +60,8 @@ def metrics(curations, runlogs, errors):
         m["condition_id %"] = 100 * sum(1 for r in rels if r.get("disease_id")) / n
         m["specimen text %"] = 100 * sum(1 for r in rels if (r.get("specimen") or {}).get("original")) / n
         m["specimen_id %"] = 100 * sum(1 for r in rels if (r.get("specimen") or {}).get("mapped_id")) / n
-        for k in ("disease_annotation", "species_name", "protein_name", "metrics",
-                  "method_names", "glycan_metadata"):
+        for k in ("species_name", "protein_name", "metrics", "measurement_method",
+                  "sample_preparation", "glycan_metadata"):
             m[f"{k} %"] = 100 * sum(1 for r in rels if r.get(k) not in (None, "", [], {}, False)) / n
         req_f = req_t = 0
         for r in rels:

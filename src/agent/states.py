@@ -120,15 +120,16 @@ class RelationCandidate(TypedDict, total=False):
     is_multicomponent: bool                  # part of a multi-biomarker panel/score
     change: Direction                        # "increased"/"decreased"/...
     disease: str                             # surface or provisional norm_id
-    disease_annotation: Optional[str]        # disease stage, grade, subtype/severity context
     specimen: Optional[str]
+    specimen_annotation: Optional[str]       # disease/state qualifier stripped off the specimen
+    sample_preparation: Optional[str]        # free text: collection -> measurement processing
     species: Optional[str]
     protein_name: Optional[str]              # HGNC notation preferred, else common name
     evidence_sentence_indexes: List[int]     # sentence numbers from corpus_indexed keys
     evidence_locators: List[SentenceIndexed] # populated post-processing
     metrics: List[Metric]
     negated_or_hedged: bool
-    method_names: List[str]
+    measurement_method: List[str]            # instrument/assay used, not the statistical model
 
 class Candidates(TypedDict, total=False):
     entities: List[Entity]
@@ -138,6 +139,7 @@ class Candidates(TypedDict, total=False):
 class SpecimenMapping(TypedDict, total=False):
     category: Optional[Literal["tissue", "cell_line", "fluid", "other"]]
     original: Optional[str]
+    annotation: Optional[str]    # disease/state qualifier split off the specimen ("tumor")
     mapped_name: Optional[str]
     mapped_id: Optional[str]
     ontology: Optional[str]
@@ -153,8 +155,8 @@ class MappedRelation(TypedDict, total=False):
     disease_name: Optional[str]                  # original disease text
     disease_mapped_name: Optional[str]           # preferred disease label
     disease_id: Optional[str]                    # DOID
-    disease_annotation: Optional[str]            # disease stage, grade, subtype/severity context
     specimen: Optional[SpecimenMapping]          # consolidated specimen mapping info
+    sample_preparation: Optional[str]            # free text: collection -> measurement processing
     species_name: Optional[str]                  # original species text
     species_mapped_name: Optional[str]           # canonical taxonomy label
     species_id: Optional[str]                    # NCBI TaxID if available
@@ -167,7 +169,7 @@ class MappedRelation(TypedDict, total=False):
     direction: Direction
     evidence_locators: List[SentenceIndexed]
     metrics: List[Metric]
-    method_names: List[str]
+    measurement_method: List[str]                # instrument/assay used, not the statistical model
     notes: Optional[str]                         # mapping conflict notes
 
 class ValidatedRelation(TypedDict, total=False):

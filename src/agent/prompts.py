@@ -89,9 +89,10 @@ Keep the glycan term PURE — a glycan structure/motif/modification only:
 - Do NOT include protein, disease, tissue, method, lectin, or antibody names in the term.
   Split them out: "asialotransferrin" -> glycan "asialylated glycan" (transferrin is a protein,
   not part of the glycan); "Tn-MUC1" -> glycan "Tn antigen" (MUC1 is a protein).
-- Do NOT leave a bare adjective/process word as the whole term. Convert descriptor adjectives to
-  "<adjective> glycan": "sialylated" -> "sialylated glycan"; "branched" -> "branched glycan".
-  (A process noun like "galactosylation" is acceptable as-is.)
+- Do NOT leave a bare adjective/process word as the whole term. Convert descriptor adjectives and
+  process nouns to "<descriptor> glycan": "sialylated" -> "sialylated glycan"; "branching" ->
+  "branched glycan". If the article studies N-glycans/N-glycomics, use "<descriptor> N-glycan"
+  instead: "branching" -> "branched N-glycan"; "sialylation" -> "sialylated N-glycan".
 
 Do NOT extract:
 - generic umbrella terms: "glycans", "glycosylation", "N-glycans", "O-glycans",
@@ -194,9 +195,9 @@ _SPECIMEN_RULE = (
     "specimen must be a tissue / organ / body fluid / cell / cell line, and must be a NON-disease "
     "anatomical term (full form preferred: \"cerebrospinal fluid\" not \"CSF\"). If the source is "
     "named as a disease tissue, record the nearest non-disease term and put the disease part in "
-    "disease_annotation (\"breast tumor\" -> specimen \"breast\", annotation \"tumor\"; a bare "
-    "\"tumor\" -> \"tissue\"). Replace assay carriers with the actual tissue (\"tissue microarray\" "
-    "-> the specific organ, e.g. \"pancreas\")."
+    "specimen_annotation (\"breast tumor\" -> specimen \"breast\", specimen_annotation \"tumor\"; a "
+    "bare \"tumor\" -> specimen \"tissue\", specimen_annotation \"tumor\"). Replace assay carriers "
+    "with the actual tissue (\"tissue microarray\" -> the specific organ, e.g. \"pancreas\")."
 )
 
 
@@ -223,8 +224,9 @@ For EACH candidate glycan that the sentences genuinely support as a {label} biom
 short plain-language description (2-4 sentences) that answers, where the text allows:
 {questions}
 
-In each description also state: the disease/condition, the specimen, the species, any carrier
-protein/enzyme, the direction of change, and the <S:n> sentence numbers that support it.
+In each description also state: the disease/condition, the specimen, how the sample was prepared
+before measurement, the instrument or assay used, the species, any carrier protein/enzyme, the
+direction of change, and the <S:n> sentence numbers that support it.
 
 Rules:
 - Only describe what the sentences explicitly support. If a listed glycan is NOT a {label}
@@ -257,9 +259,13 @@ evidence_sentence_indexes (the supporting <S:n> integers).
 specimen is REQUIRED and must be carried over from the description you were given — the sample the
 measurement was made in (serum, plasma, tissue, ...). Emit null ONLY when the description names no
 sample at all; do not omit the key, and do not drop a specimen the description already stated.
-Carry over species, protein_name, method_names, metrics and disease_annotation (stage/grade/
-subtype/severity, kept OUT of the disease name) in exactly the same way: copy what the description
-states, null otherwise.
+Carry over species, protein_name, metrics, measurement_method and sample_preparation the same way:
+copy what the description states, null otherwise.
+- measurement_method: the instrument or assay that measured the glycan (LC-MS/MS, MALDI-TOF-MS,
+  HILIC-FLD, lectin ELISA, lectin microarray, immunohistochemistry). NOT the statistical model,
+  the predictive algorithm, or the cohort design.
+- sample_preparation: what was done to the specimen between collection and measurement (protein or
+  cell isolation, enzymatic glycan release, derivatisation, enrichment, fractionation).
 
 role_annotations carries the {label}-specific fields. Fill each from the text; use null when the
 text does not state it (never fabricate):
@@ -328,7 +334,9 @@ title/abstract for background only.
 Checks:
 1. Evidence link: the sentences must explicitly link the glycan to the disease/disorder. Confirm
    the direction; if only association is supported, set direction to "associated"; if not even
-   that, reject.
+   that, reject. When is_multicomponent is true this glycan is ONE COMPONENT of a panel/score, so
+   a link made through that panel counts as the link for this component — do not require it to
+   discriminate on its own.
 2. Role fit: the evidence must actually support the claimed biomarker role and its required
    evidence (e.g. predictive needs an exposure/product AND a biomarker+ vs biomarker- contrast;
    prognostic needs existing disease AND a future outcome; safety needs a toxicity claim). If the
@@ -364,7 +372,6 @@ Output STRICT JSON only, exactly one object in "relations":
                     "glycan_mapped_name": "<string or null>",
                     "disease_id": "<string or null>", "disease_name": "<string>",
                     "disease_mapped_name": "<string or null>",
-                    "disease_annotation": "<any; optional>",
                     "specimen": "<string or null; the sample text, e.g. \"serum\">",
                     "species_id": "<string or null>", "species_name": "<string or null>",
                     "species_mapped_name": "<string or null>",

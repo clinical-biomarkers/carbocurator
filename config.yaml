@@ -33,4 +33,4 @@ ollama_params:
 
 paths:
   input_abstracts: "abstracts_full.jsonl" # see data/raw/abstracts/
-  curation_output_dir: "gpt-oss-20b-per-role-combined-low-full-4787" # data/processed/curation/
+  curation_output_dir: "gpt-oss-20b-bgsl-v2-full-4787" # data/processed/curation/

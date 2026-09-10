@@ -233,10 +233,22 @@ A match is never forced; entities with no true equivalent stay unmapped.
 
 6. `N06_ValidateRefine`
 Role-aware validation: checks the evidence supports the assigned role and its required fields,
-applies fix/split/reject, and deduplicates relations.
+applies fix/split/reject, and deduplicates relations. The validator is told when a relation is
+one component of a multi-marker panel, so a component is judged on panel membership rather than
+on whether it performs alone.
 
 7. `N08_Exporter`
 Writes batched JSONL artifacts to `data/processed/curation/<run_name>/`.
+
+### Schema rule: carried fields are required but nullable
+
+Every field the structure prompt asks for sits in the schema's `required` list with a nullable
+type. This is load-bearing rather than stylistic: under grammar-constrained decoding the model
+simply omits optional properties, so a field described only in prose comes back empty however
+clearly the prompt asks for it. Measured on a description that named the assay, the sample prep
+and the carrier protein outright, `measurement_method` and `sample_preparation` were null 100% of
+the time as optional keys and filled correctly once moved into `required`. Nullable keeps the
+model free to answer "not stated" instead of inventing a value.
 
 ### Input Preparation
 
@@ -352,10 +364,13 @@ Relation objects include:
 
 - glycan fields: `glycan_name`, `glycan_mapped_name`, `glycan_id`
 - disease fields: `disease_name`, `disease_mapped_name`, `disease_id`
-- context: `specimen`, `species_name/species_id`, `protein_name/protein_id`
+- context: `specimen` (with `annotation` for a disease/state qualifier split off the anatomical
+  term), `sample_preparation`, `measurement_method`, `species_name/species_id`,
+  `protein_name/protein_id`
 - role: `biomarker_role` (list), `role_annotations` (role-keyed required/optional fields),
   `is_multicomponent`
-- extraction metadata: `direction`, `metrics`, `method_names`, `negated_or_hedged`
+- extraction metadata: `direction`, `metrics`, `measurement_method`, `sample_preparation`,
+  `negated_or_hedged`
 - evidence payload: sentence text/index/section
 
 Example relation snippet:
@@ -370,11 +385,15 @@ Example relation snippet:
 	"disease_id": "DOID:684",
 	"specimen": {
 		"original": "serum",
+		"annotation": null,
 		"mapped_name": "blood serum",
 		"mapped_id": "UBERON:0001977",
 		"category": "tissue",
-		"ontology": "UBERON"
+		"ontology": "UBERON",
+		"source": "extracted"
 	},
+	"sample_preparation": "IgG isolated from serum on protein G beads; N-glycans released with PNGase F",
+	"measurement_method": ["UPLC-HILIC-FLD"],
 	"biomarker_role": ["diagnostic", "monitoring"],
 	"role_annotations": {
 		"diagnostic": {"target_condition": "hepatocellular carcinoma", "diagnostic_task": "presence_absence", "comparison_group": "healthy controls"},

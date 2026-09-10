@@ -37,7 +37,10 @@ def test_role_schema_rejects_missing_required_annotation():
     sch = schemas.build_structure_schema("predictive")
     good = {"relations": [{
         "glycan": "sLeA", "disease": "colorectal cancer", "change": "increased",
-        "specimen": "serum",
+        # every carried field is required-but-nullable, so a valid payload emits all of them
+        "specimen": "serum", "specimen_annotation": None, "sample_preparation": None,
+        "species": "human", "protein_name": None, "measurement_method": [], "metrics": [],
+        "is_multicomponent": False,
         "evidence_sentence_indexes": [3],
         "role_annotations": {
             "medical_product_or_exposure_agent": "anti-EGFR", "effect_type": "favorable",
@@ -223,3 +226,101 @@ def test_exact_or_alias_does_not_fall_through_to_embeddings(monkeypatch):
     monkeypatch.setattr(ontology, "_semantic", boom)
     assert ontology._exact_or_alias("uberon", "serum", ontology.SPECIMEN_ALIASES)
     assert ontology._exact_or_alias("uberon", "definitely-not-a-term", ontology.SPECIMEN_ALIASES) is None
+
+
+# ------------------------------------------------- annotation triad (prompt/schema/variable)
+
+RENAMED_OR_REMOVED = ("disease_annotation", "method_names", "cazy_enzyme")
+
+
+def test_retired_fields_are_gone_from_every_schema():
+    for role in roles.ROLE_LIST:
+        props = schemas.build_structure_schema(role)["properties"]["relations"]["items"]["properties"]
+        for dead in RENAMED_OR_REMOVED:
+            assert dead not in props, f"{dead} still in {role} structure schema"
+    split = (schemas.build_validation_schema()["properties"]["relations"]["items"]
+             ["properties"]["split_biomarkers"]["items"]["properties"])
+    assert "disease_annotation" not in split
+
+
+def test_new_fields_present_in_every_role_schema():
+    for role in roles.ROLE_LIST:
+        props = schemas.build_structure_schema(role)["properties"]["relations"]["items"]["properties"]
+        for key in ("specimen_annotation", "sample_preparation", "measurement_method"):
+            assert key in props, f"{key} missing from {role} structure schema"
+
+
+def test_every_prompt_named_field_is_required_but_nullable():
+    """Grammar-constrained decoding omits optional properties outright.
+
+    A field the prompt asks for but the schema leaves optional comes back null every time — that
+    is measured, not theoretical. So each carried field must sit in `required`, and must accept
+    null so the model can still answer "not stated".
+    """
+    carried = ("specimen", "specimen_annotation", "sample_preparation", "species",
+               "protein_name", "measurement_method", "metrics")
+    for role in roles.ROLE_LIST:
+        item = schemas.build_structure_schema(role)["properties"]["relations"]["items"]
+        for key in carried:
+            assert key in item["required"], f"{key} not required in {role} schema"
+        for key in ("specimen", "specimen_annotation", "sample_preparation", "species",
+                    "protein_name"):
+            assert "null" in item["properties"][key]["type"], f"{key} must stay nullable in {role}"
+
+
+def test_structure_prompt_instructs_every_carried_field():
+    # The triad: a field in the schema the prompt never names comes back empty (that is exactly
+    # how species/protein/metrics were 0% before). Anything carried must be named in the prompt.
+    import prompts
+    for role in roles.ROLE_LIST:
+        text = prompts.build_structure_prompt(role)
+        for key in ("specimen", "specimen_annotation", "sample_preparation",
+                    "measurement_method", "metrics", "species", "protein_name"):
+            assert key in text, f"{key} not instructed in the {role} structure prompt"
+
+
+def test_describe_prompt_asks_for_the_new_fields():
+    # The structure step only ever sees the description, so the describe step has to elicit them.
+    import prompts
+    text = prompts.build_describe_prompt("diagnostic", ["Lewis x"])
+    assert "how the sample was prepared" in text
+    assert "instrument or assay" in text
+
+
+def test_validator_prompt_covers_panel_membership():
+    import prompts
+    assert "is_multicomponent" in prompts.VALIDATION_SYS_PROMPT
+    assert "ONE COMPONENT" in prompts.VALIDATION_SYS_PROMPT
+
+
+def test_ner_prompt_carries_the_n_glycomics_rule():
+    import prompts
+    assert "<descriptor> N-glycan" in prompts.NER_ASSIST_SYS_PROMPT
+
+
+def test_dedup_keeps_tumour_and_normal_tissue_apart():
+    # Same glycan, same disease, same organ — but tumour vs adjacent normal are different claims.
+    base = {"glycan_id": "bGSL:1", "disease_id": "DOID:1", "direction": "increased",
+            "species_id": "9606", "biomarker_role": ["diagnostic"], "role_annotations": {}}
+    tumour = {**base, "specimen": {"mapped_id": "UBERON:0000310", "annotation": "tumor"}}
+    normal = {**base, "specimen": {"mapped_id": "UBERON:0000310", "annotation": None}}
+    assert len(utils._dedup_relations([tumour, normal])) == 2
+    assert len(utils._dedup_relations([tumour, dict(tumour)])) == 1
+
+
+def test_absorb_fills_blanks_and_unions_lists_without_overwriting(graph_mod):
+    host = {"glycan": "Lewis x", "disease": "crc", "change": "increased", "specimen": "serum",
+            "biomarker_role": ["diagnostic"], "role_annotations": {"diagnostic": {}},
+            "evidence_sentence_indexes": [1], "measurement_method": ["LC-MS/MS"],
+            "protein_name": "IgG"}
+    orphan = {"glycan": "Lewis x", "disease": "crc", "change": "increased", "specimen": None,
+              "biomarker_role": ["monitoring"], "role_annotations": {"monitoring": {}},
+              "evidence_sentence_indexes": [4], "measurement_method": ["lectin ELISA"],
+              "sample_preparation": "IgG isolated from serum by protein G",
+              "protein_name": "IgA"}
+    out = graph_mod._merge_role_relations([host, orphan])
+    assert len(out) == 1
+    r = out[0]
+    assert r["sample_preparation"] == "IgG isolated from serum by protein G"   # blank -> filled
+    assert r["protein_name"] == "IgG"                                          # host wins conflict
+    assert r["measurement_method"] == ["LC-MS/MS", "lectin ELISA"]             # lists unioned

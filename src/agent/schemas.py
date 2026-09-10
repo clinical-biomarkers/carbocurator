@@ -118,16 +118,25 @@ def build_structure_schema(role: str) -> dict:
             "glycan": {"type": "string", "description": "exact glycan term from the entity list"},
             "glycan_metadata": _nullable_string("ratio/lectin-binding/other local descriptors"),
             "disease": {"type": "string", "description": "disease/condition named in the text"},
-            "disease_annotation": _nullable_string("stage/grade/subtype/severity/status"),
             "change": {
                 "type": "string",
                 "enum": ["increased", "decreased", "absent", "novel_presence", "associated"],
                 "description": "direction of the glycan change",
             },
             "specimen": _nullable_string("tissue/organ/body-fluid/cell/cell-line; full form preferred"),
+            "specimen_annotation": _nullable_string(
+                "disease/state qualifier stripped off the specimen (\"breast tumor\" -> \"tumor\")"
+            ),
+            "sample_preparation": _nullable_string(
+                "what was done to the specimen between collection and measurement"
+            ),
             "species": _nullable_string("human/mouse/etc."),
             "protein_name": _nullable_string("carrier protein/enzyme (HGNC symbol or common name)"),
-            "method_names": {"type": "array", "items": {"type": "string"}},
+            "measurement_method": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "instrument or assay that measured the glycan; not a statistical model",
+            },
             "metrics": {
                 "type": "array",
                 "items": {
@@ -149,11 +158,27 @@ def build_structure_schema(role: str) -> dict:
                 "required": required_role_keys,
             },
         },
+        # Every field the structure prompt names is REQUIRED but nullable.
+        #
+        # This is the same trick role_annotations already uses, and it is load-bearing: with
+        # grammar-constrained decoding the model simply omits optional properties, so a field
+        # that is only described in prose comes back empty no matter how clearly the prompt asks
+        # for it. Measured on one description that named the assay, the prep and the carrier
+        # protein outright: as optional keys, measurement_method and sample_preparation came back
+        # null 100% of the time; moved into `required`, both filled correctly. Nullable keeps the
+        # model free to answer "not stated" rather than inventing a value.
         "required": [
             "glycan",
             "disease",
             "change",
             "specimen",
+            "specimen_annotation",
+            "sample_preparation",
+            "species",
+            "protein_name",
+            "measurement_method",
+            "metrics",
+            "is_multicomponent",
             "evidence_sentence_indexes",
             "role_annotations",
         ],
@@ -217,7 +242,7 @@ def build_validation_schema() -> dict:
         "properties": {
             k: {"type": ["string", "null"]} for k in (
                 "glycan_id", "glycan_name", "glycan_mapped_name",
-                "disease_id", "disease_name", "disease_mapped_name", "disease_annotation",
+                "disease_id", "disease_name", "disease_mapped_name",
                 "specimen",
                 "species_id", "species_name", "species_mapped_name",
                 "protein_id", "protein_name", "protein_mapped_name",

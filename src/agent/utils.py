@@ -277,8 +277,8 @@ def _dedup_relations(relations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
     Deduplicate relations by key fields with evidence merging.
 
-    Dedup key: (glycan_id, disease_id, disease_annotation, direction, specimen.mapped_id, species_id)
-    - Merges evidence_locators, metrics, method_names from duplicates
+    Dedup key: (glycan_id, disease_id, direction, specimen.mapped_id, specimen.annotation, species_id)
+    - Merges evidence_locators, metrics, measurement_method from duplicates
     - Unions biomarker_role and role_annotations: two rows that collapse here may have come from
       different role passes (or from a split), and dropping the loser's roles would silently
       discard the role annotations that the whole per-role extraction exists to produce.
@@ -301,19 +301,24 @@ def _dedup_relations(relations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         else:
             specimen_key = _norm(str(specimen_info))
 
+        # The specimen annotation is part of the key: tumour tissue and adjacent normal tissue of
+        # the same organ are different biomarker claims, not duplicates.
+        specimen_annotation_key = _norm(
+            str((specimen_info.get("annotation") if isinstance(specimen_info, dict) else "") or "")
+        )
         key = (
             _norm(str(r.get("glycan_id") or r.get("glycan") or "")),
             _norm(str(r.get("disease_id") or r.get("disease") or "")),
-            _norm(str(r.get("disease_annotation") or "")),
             _norm(str(r.get("direction") or "")),
             specimen_key,
+            specimen_annotation_key,
             _norm(str(r.get("species_id") or "")),
         )
         if key not in seen:
             seen[key] = deepcopy(r)
             seen[key]["evidence_locators"] = list(r.get("evidence_locators", []))
             seen[key]["metrics"] = list(r.get("metrics", []))
-            seen[key]["method_names"] = list(r.get("method_names", []))
+            seen[key]["measurement_method"] = list(r.get("measurement_method", []))
         else:
             # Merge evidence locators
             for loc in r.get("evidence_locators", []):
@@ -326,10 +331,10 @@ def _dedup_relations(relations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 if metric.get("name") not in existing_metric_names:
                     seen[key]["metrics"].append(metric)
 
-            # Merge method names
-            for method in r.get("method_names", []):
-                if method not in seen[key]["method_names"]:
-                    seen[key]["method_names"].append(method)
+            # Merge measurement methods
+            for method in r.get("measurement_method", []):
+                if method not in seen[key]["measurement_method"]:
+                    seen[key]["measurement_method"].append(method)
 
             # Union roles + role annotations (see docstring)
             roles = seen[key].setdefault("biomarker_role", [])
@@ -1158,14 +1163,14 @@ def negation_hedge_detector(text: str) -> Dict[str, bool]:
     return {"negated": False, "hedged": False}
 
 
-def normalize_method_names(names: Sequence[str]) -> List[str]:
+def normalize_measurement_methods(names: Sequence[str]) -> List[str]:
     """
-    Canonicalize assay/method variants (e.g., LC-MS/MS synonyms).
+    Canonicalize instrument/assay variants (e.g., LC-MS/MS synonyms).
 
     Returns
     -------
     List[str]
-        Normalized method names.
+        Normalized measurement method names.
     """
     # TODO: implement normalization table.
     return list(names)
