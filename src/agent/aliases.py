@@ -96,6 +96,7 @@ SPECIMEN_ALIASES: dict[str, str] = {
     "blood plasma": "Blood plasma (UBERON:0001969) - The liquid component of blood, in which erythrocytes are suspended. Synonyms: portion of plasma; plasma. It has parent term(s): haemolymphatic fluid (UBERON:0000179); organism substance (UBERON:0000463).",
     "blood": "Blood (UBERON:0000178) - A fluid that is composed of blood plasma and erythrocytes. Synonyms: whole blood. It has parent term(s): haemolymphatic fluid (UBERON:0000179).",
     "whole blood": "Blood (UBERON:0000178) - A fluid that is composed of blood plasma and erythrocytes. Synonyms: whole blood. It has parent term(s): haemolymphatic fluid (UBERON:0000179).",
+    "peripheral blood": "Blood (UBERON:0000178) - A fluid that is composed of blood plasma and erythrocytes. Synonyms: whole blood. It has parent term(s): haemolymphatic fluid (UBERON:0000179).",
     "urine": "Urine (UBERON:0001088) - Excretion that is the output of a kidney. Synonyms: none. It has parent term(s): excreta (UBERON:0000174).",
     "saliva": "Saliva (UBERON:0001836) - A fluid produced in the oral cavity by salivary glands, typically used in predigestion, but also in other functions. Synonyms: saliva atomaris; saliva molecularis; sailva normalis. It has parent term(s): secretion of exocrine gland (UBERON:0000456).",
     "csf": "Cerebrospinal fluid (UBERON:0001359) - A clear, colorless, bodily fluid, that occupies the subarachnoid space and the ventricular system around and inside the brain and spinal cord. Synonyms: liquor cerebrospinalis; spinal fluid. It has parent term(s): transudate (UBERON:0007779).",
@@ -110,5 +111,8 @@ SPECIMEN_ALIASES: dict[str, str] = {
     "pancreas": "Pancreas (UBERON:0001264) - An endoderm derived structure that produces precursors of digestive enzymes and blood glucose regulating hormones[GO]. Synonyms: none. It has parent term(s): viscus (UBERON:0002075).",
     "stomach": "Stomach (UBERON:0000945) - An expanded region of the vertebrate alimentary tract that serves as a food storage compartment and digestive organ. Synonyms: anterior intestine; ventriculus; gaster; mesenteron. It has parent term(s): subdivision of digestive tract (UBERON:0004921).",
     "synovial fluid": "Synovial fluid (UBERON:0001090) - Joint fluid is a transudate of plasma that is actively secreted by synovial cells. Synonyms: joint fluid. It has parent term(s): secretion of serous gland (UBERON:0007794); transudate (UBERON:0007779).",
+    # UBERON lists only "prostata" as a synonym of Prostate gland, so the ordinary English word
+    # -- and "prostate tissue" through the generic-suffix strip -- would otherwise never resolve.
+    "prostate": "Prostate gland (UBERON:0002367) - The prostate gland is a partly muscular, partly glandular body that is situated near the base of the mammalian male urethra and secretes an alkaline viscid fluid which is a major constituent of the ejaculatory fluid. Synonyms: prostata. It has parent term(s): male accessory sex gland (UBERON:0010147); endoderm-derived structure (UBERON:0004119).",
     "breast": "Breast (UBERON:0000310) - The upper ventral region of the torso of an organism. Synonyms: mamma. It has parent term(s): external soft tissue zone (UBERON:0034929).",
 }
