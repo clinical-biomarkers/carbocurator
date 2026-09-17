@@ -27,9 +27,32 @@ from langchain_chroma import Chroma
 from dotenv import load_dotenv
 
 from adapters.chroma import build_ollama_embeddings
-from aliases import DISEASE_ALIASES, SPECIES_ALIASES, SPECIMEN_ALIASES
+from utils import normalize_lookup_key
+from aliases import (
+    DISEASE_ALIASES as _DISEASE_ALIASES_RAW,
+    SPECIES_ALIASES as _SPECIES_ALIASES_RAW,
+    SPECIMEN_ALIASES as _SPECIMEN_ALIASES_RAW,
+    PROTEIN_ALIASES as _PROTEIN_ALIASES_RAW,
+)
 
 load_dotenv()
+
+
+def _normalize_alias_keys(table: Dict[str, Any]) -> Dict[str, Any]:
+    """Re-key an alias table through normalize_lookup_key.
+
+    Both sides of an exact lookup must be folded the same way. The tables are hand-written with
+    ordinary spelling ("covid-19", "alpha-1-acid glycoprotein"), while queries arrive folded
+    (hyphens to spaces, Greek letters spelled out) — so without this the very entries added to
+    make mapping fast would never be hit.
+    """
+    return {normalize_lookup_key(k): v for k, v in table.items()}
+
+
+DISEASE_ALIASES = _normalize_alias_keys(_DISEASE_ALIASES_RAW)
+SPECIES_ALIASES = _normalize_alias_keys(_SPECIES_ALIASES_RAW)
+SPECIMEN_ALIASES = _normalize_alias_keys(_SPECIMEN_ALIASES_RAW)
+PROTEIN_ALIASES = _normalize_alias_keys(_PROTEIN_ALIASES_RAW)
 
 
 def _entrez():
@@ -67,11 +90,23 @@ _RESOURCES = {
         "persist": WORKSPACE_DIR / "uberon_vectorstore",
         "collection": "uberon_ontology",
     },
+    # Protein complexes. Replaces the EBI Complex Portal API, which was a blind "first search
+    # hit" lookup and was wrong on every single assignment it made in production.
+    "go_complex": {
+        "path": WORKSPACE_DIR / "go_complex_terms.txt",
+        "persist": WORKSPACE_DIR / "go_complex_vectorstore",
+        "collection": "go_protein_complexes",
+    },
 }
 
 _embeddings = None
 _vectorstores: Dict[str, Chroma] = {}
 _exact_dicts: Dict[str, Dict[str, str]] = {}
+# id -> canonical entry line, per resource. Used to validate anything the adjudicator hands back:
+# its "accepted_entry" is the MODEL'S ECHO of an entry, so a dropped character yields a
+# syntactically valid but nonexistent id (observed: a bGSL UUID missing a whole group) or a name
+# that disagrees with the id. Nothing leaves N05 without being looked up here first.
+_id_indexes: Dict[str, Dict[str, str]] = {}
 
 
 def _get_embeddings():
@@ -117,11 +152,11 @@ def _build_exact_dict(kind: str, lines: List[str]) -> Dict[str, str]:
     for line in lines:
         if not line.strip():
             continue
-        name = _split_name(line).lower()
+        name = normalize_lookup_key(_split_name(line))
         if name:
             d.setdefault(name, line)
         # exact synonyms
-        if kind == "bgsl":
+        if kind in ("bgsl", "go_complex"):
             syns = _bgsl_field(line, "exact_synonyms")
         elif kind == "doid" and "exact synonyms:" in line:
             syns = line.split("exact synonyms:")[1].split("and related")[0]
@@ -130,8 +165,8 @@ def _build_exact_dict(kind: str, lines: List[str]) -> Dict[str, str]:
         else:
             syns = ""
         for syn in syns.split(";"):
-            s = syn.strip().lower()
-            if s and s.lower() != "none":
+            s = normalize_lookup_key(syn)
+            if s and s != "none":
                 d.setdefault(s, line)
     return d
 
@@ -186,6 +221,14 @@ def _init(kind: str) -> None:
     with open(path, "r", encoding="utf-8") as f:
         lines = [ln.strip() for ln in f if ln.strip()]
     _exact_dicts[kind] = _build_exact_dict(kind, lines)
+    parser = _KIND_PARSER.get(kind)
+    if parser:
+        index: Dict[str, str] = {}
+        for ln in lines:
+            ident = parser(ln).get("mapped_id")
+            if ident:
+                index.setdefault(ident, ln)
+        _id_indexes[kind] = index
 
     persist = Path(res["persist"])
     persist.mkdir(parents=True, exist_ok=True)
@@ -234,7 +277,7 @@ def _local_lookup(kind: str, term: str, aliases: Dict[str, str], top_k: int = SE
     """Exact/alias -> semantic for a file-backed ontology (bGSL/DOID/UBERON)."""
     _init(kind)
     q = (term or "").strip()
-    key = q.lower()
+    key = normalize_lookup_key(q)
     if key in aliases:
         return {"query": q, "match_type": "alias", "entry": aliases[key], "candidates": []}
     if key in _exact_dicts.get(kind, {}):
@@ -250,6 +293,8 @@ def _local_lookup(kind: str, term: str, aliases: Dict[str, str], top_k: int = SE
 # Entry parsers  (entry text -> (preferred_name, id))
 # ---------------------------------------------------------------------------
 
+_KIND_PARSER: Dict[str, Any] = {}   # filled in below, once the parsers are defined
+
 _RE_DOID = re.compile(r"\(DOID:([0-9]+)\)")
 _RE_OBO = re.compile(r"\((UBERON|CL):([0-9]+)\)")
 # Glycan term ids use the bGSL: prefix; the "GSD:" resource name and prefix are retired.
@@ -259,6 +304,14 @@ _RE_BGSL = re.compile(r"bgsl_id:\s*(bGSL:[0-9a-zA-Z-]+)")
 def parse_bgsl_entry(entry: str) -> Dict[str, Optional[str]]:
     m = _RE_BGSL.search(entry or "")
     return {"mapped_name": _split_name(entry), "mapped_id": m.group(1) if m else None, "ontology": "bGSL"}
+
+
+_RE_GO = re.compile(r"go_id:\s*(GO:[0-9]+)")
+
+
+def parse_go_entry(entry: str) -> Dict[str, Optional[str]]:
+    m = _RE_GO.search(entry or "")
+    return {"mapped_name": _split_name(entry), "mapped_id": m.group(1) if m else None, "ontology": "GO"}
 
 
 def parse_doid_entry(entry: str) -> Dict[str, Optional[str]]:
@@ -319,12 +372,103 @@ def looks_like_cell_line(name: Optional[str]) -> bool:
 # API-backed searches (Cellosaurus / UniProt / Complex Portal / NCBI taxonomy)
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# API result verification
+# ---------------------------------------------------------------------------
+# Every API-backed lookup here used to take the FIRST search hit and return it unchecked. On a
+# substring search that is catastrophic: UniProt's `protein_name:IgG` returns the IgG *receptor*
+# (FCGRT), `protein_name:transferrin` returns the transferrin *receptor* (TFRC), and Cellosaurus
+# answers the query "cell line" with a canine transmissible venereal tumour line. Roughly 65% of
+# the protein ids in a production run were wrong this way.
+#
+# The rule now matches the rest of the module: a returned record is accepted only when the query
+# IS one of the record's own names — not merely contained in one. Anything weaker is a fuzzy
+# match, which this pipeline does not do. Near-misses belong in the curated alias tables, and
+# genuine misses stay unmapped.
+
+def _label_set(*groups: Any) -> set:
+    """Normalized set of every label a record calls itself."""
+    out = set()
+    for g in groups:
+        for item in (g or []):
+            key = normalize_lookup_key(item)
+            if key:
+                out.add(key)
+    return out
+
+
+def _verified(query: str, labels: set) -> bool:
+    return normalize_lookup_key(query) in labels
+
+
+def _code_key(s: Optional[str]) -> str:
+    """Punctuation-free key for alphanumeric identifiers (cell-line codes)."""
+    return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+
+
+def _split_uniprot_names(cell: str) -> List[str]:
+    """UniProt TSV protein_name -> ['Recommended name', 'Short name', 'Alt name', ...]."""
+    names, depth, buf = [], 0, []
+    for ch in cell or "":
+        if ch == "(":
+            if depth == 0:
+                names.append("".join(buf).strip()); buf = []
+            else:
+                buf.append(ch)
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                names.append("".join(buf).strip()); buf = []
+            else:
+                buf.append(ch)
+        else:
+            buf.append(ch)
+    if buf:
+        names.append("".join(buf).strip())
+    return [n for n in names if n]
+
+
+def _cell_line_query_forms(q: str) -> List[str]:
+    """Spellings to try for one cell-line code.
+
+    Cellosaurus indexes each line under one canonical identifier and its `id:` search does not
+    match across punctuation: only `id:A-549` retrieves CVCL_0023, never `id:A549` — even though
+    "A549" is listed as a synonym on that very record. Papers use both, so try the conventional
+    spellings rather than guessing one. Order matters: the query as written comes first.
+    """
+    forms = [q]
+    bare = re.sub(r"[^A-Za-z0-9]", "", q)
+    if bare and bare != q:
+        forms.append(bare)                                   # "MCF-7"  -> "MCF7"
+    m = re.fullmatch(r"([A-Za-z]+)[-\s]?(\d+)", q.strip())
+    if m:
+        forms.append(f"{m.group(1)}-{m.group(2)}")           # "A549"   -> "A-549"
+    seen, out = set(), []
+    for f in forms:
+        if f and f.lower() not in seen:
+            seen.add(f.lower()); out.append(f)
+    return out[:3]
+
+
 def search_cellosaurus(name: str) -> Dict[str, Any]:
     q = (name or "").strip()
+    for form in _cell_line_query_forms(q):
+        hit = _cellosaurus_once(q, form)
+        if hit.get("mapped_id") or hit.get("match_type") == "error":
+            return hit
+    return {"query": q, "match_type": "none", "mapped_name": None, "mapped_id": None,
+            "ontology": "Cellosaurus"}
+
+
+def _cellosaurus_once(q: str, form: str) -> Dict[str, Any]:
     try:
         url = (
-            f"https://api.cellosaurus.org/search/cell-line?q=id%3A{q}"
-            "&start=0&rows=5&format=json&fld=id&fld=sy&fld=ac"
+            f"https://api.cellosaurus.org/search/cell-line?q=id%3A{form}"
+            # rows=5 was too narrow: a search for "A549" returns derivative lines
+            # ("A549 Cas9", "DHODH-/- A549") ahead of the parent, so verification rejected
+            # every row and the real cell line was never reached.
+            "&start=0&rows=100&format=json&fld=id&fld=sy&fld=ac"
         )
         r = requests.get(url, timeout=10)
         r.raise_for_status()
@@ -332,7 +476,12 @@ def search_cellosaurus(name: str) -> Dict[str, Any]:
         for cl in cell_lines:
             acc = next((a.get("value") for a in cl.get("accession-list", []) if a.get("type") == "primary"), None)
             ident = next((n.get("value") for n in cl.get("name-list", []) if n.get("type") == "identifier"), None)
-            if acc:
+            # Cell-line identifiers hyphenate inconsistently across sources — Cellosaurus calls
+            # A549 "A-549" and MCF-7 "MCF-7" while papers write "A549"/"MCF7". Compare on a
+            # code key with all punctuation stripped; this is orthography, not similarity, and
+            # it is scoped to cell lines rather than applied to the ontologies generally.
+            labels = {_code_key(n.get("value")) for n in cl.get("name-list", [])} - {""}
+            if acc and _code_key(q) in labels:
                 return {"query": q, "match_type": "api", "mapped_name": ident or q,
                         "mapped_id": acc, "ontology": "Cellosaurus"}
         return {"query": q, "match_type": "none", "mapped_name": None, "mapped_id": None, "ontology": "Cellosaurus"}
@@ -343,19 +492,27 @@ def search_cellosaurus(name: str) -> Dict[str, Any]:
 
 def search_uniprot(name: str, species_name: Optional[str] = None) -> Dict[str, Any]:
     q = (name or "").strip()
-    query = f"protein_name:{q} AND organism_name:{species_name}" if species_name else f"protein_name:{q}"
+    # reviewed:true keeps unreviewed TrEMBL antibody-repertoire entries (A0A4P8J...) from winning
+    # a search for "IgG1"; those accounted for ~8% of the wrong ids in the earlier run.
+    query = f"protein_name:{q} AND reviewed:true"
+    if species_name:
+        query += f" AND organism_name:{species_name}"
     try:
         r = requests.get(
             "https://rest.uniprot.org/uniprotkb/search",
-            params={"query": query, "fields": "accession,protein_name,gene_primary", "format": "tsv"},
+            params={"query": query, "fields": "accession,protein_name,gene_names",
+                    "format": "tsv", "size": "10"},
             timeout=10,
         )
         r.raise_for_status()
         rows = r.text.splitlines()
-        if len(rows) >= 2:
-            acc, pname = (rows[1].split("\t") + ["", ""])[:2]
-            return {"query": q, "match_type": "api", "mapped_name": pname or q,
-                    "mapped_id": acc or None, "ontology": "UniProt"}
+        for row in rows[1:]:
+            acc, pname, genes = (row.split("\t") + ["", "", ""])[:3]
+            labels = _label_set(_split_uniprot_names(pname), genes.split())
+            if acc and _verified(q, labels):
+                return {"query": q, "match_type": "api",
+                        "mapped_name": _split_uniprot_names(pname)[0] if pname else q,
+                        "mapped_id": acc, "ontology": "UniProt"}
         return {"query": q, "match_type": "none", "mapped_name": None, "mapped_id": None, "ontology": "UniProt"}
     except Exception as e:
         return {"query": q, "match_type": "error", "mapped_name": None, "mapped_id": None,
@@ -363,33 +520,18 @@ def search_uniprot(name: str, species_name: Optional[str] = None) -> Dict[str, A
 
 
 def search_complex(name: str, species_name: Optional[str] = None) -> Dict[str, Any]:
-    """EBI Complex Portal — for named complexes/receptors (IgG, CD3, ...)."""
-    q = (name or "").strip()
-    try:
-        r = requests.get(
-            f"https://www.ebi.ac.uk/intact/complex-ws/search/{q}",
-            params={"format": "json"}, timeout=10,
-        )
-        r.raise_for_status()
-        elements = r.json().get("elements", []) or []
-        if species_name:
-            sl = species_name.lower()
-            # Do NOT fall back to other organisms when the requested species has no entry —
-            # returning a different organism's complex would be a silent wrong-species match.
-            elements = [e for e in elements if sl in str(e.get("organismName", "")).lower()]
-        if elements:
-            best = elements[0]
-            return {"query": q, "match_type": "api", "mapped_name": best.get("complexName") or q,
-                    "mapped_id": best.get("complexAC"), "ontology": "ComplexPortal"}
-        return {"query": q, "match_type": "none", "mapped_name": None, "mapped_id": None, "ontology": "ComplexPortal"}
-    except Exception as e:
-        return {"query": q, "match_type": "error", "mapped_name": None, "mapped_id": None,
-                "ontology": "ComplexPortal", "error": str(e)}
+    """Retired: the EBI Complex Portal lookup this replaced took `elements[0]` unchecked and was
+    wrong on every assignment it made ("free prostate-specific antigen" -> a cohesin complex,
+    "saliva proteins" -> the 26S proteasome). Complexes now resolve against the local GO
+    cellular_component subset through the same exact -> semantic -> adjudicate path as every
+    other file-backed ontology. Kept as a stub so nothing silently re-enables the API."""
+    return {"query": (name or "").strip(), "match_type": "none",
+            "mapped_name": None, "mapped_id": None, "ontology": "GO"}
 
 
 def search_taxonomy(name: str) -> Dict[str, Any]:
     q = (name or "").strip()
-    key = q.lower()
+    key = normalize_lookup_key(q)
     if key in SPECIES_ALIASES:
         row = SPECIES_ALIASES[key].split("\t")
         return {"query": q, "match_type": "alias", "mapped_name": row[1] if len(row) > 1 else q,
@@ -404,8 +546,13 @@ def search_taxonomy(name: str) -> Dict[str, Any]:
         h = Entrez.efetch(db="taxonomy", id=ids[0], retmode="xml")
         rec = Entrez.read(h); h.close()
         if rec:
-            return {"query": q, "match_type": "api", "mapped_name": rec[0].get("ScientificName"),
-                    "mapped_id": str(rec[0].get("TaxId")), "ontology": "NCBITaxon"}
+            labels = _label_set([rec[0].get("ScientificName")],
+                                [rec[0].get("CommonName")],
+                                rec[0].get("OtherNames", {}).get("Synonym", []),
+                                rec[0].get("OtherNames", {}).get("GenbankCommonName", []))
+            if _verified(q, labels):
+                return {"query": q, "match_type": "api", "mapped_name": rec[0].get("ScientificName"),
+                        "mapped_id": str(rec[0].get("TaxId")), "ontology": "NCBITaxon"}
         return {"query": q, "match_type": "none", "mapped_name": None, "mapped_id": None, "ontology": "NCBITaxon"}
     except Exception as e:
         return {"query": q, "match_type": "error", "mapped_name": None, "mapped_id": None,
@@ -460,7 +607,7 @@ _RE_GENERIC_SAMPLE_SUFFIX = re.compile(
 
 def _exact_or_alias(kind: str, term: str, aliases: Dict[str, str]) -> Optional[str]:
     """Alias/exact entry for `term`, without falling through to the embedding tier."""
-    key = (term or "").strip().lower()
+    key = normalize_lookup_key(term)
     if not key:
         return None
     return aliases.get(key) or _exact_dicts.get(kind, {}).get(key)
@@ -508,22 +655,82 @@ def resolve_species(term: Optional[str]) -> Dict[str, Any]:
 
 
 def resolve_protein(name: Optional[str], species_name: Optional[str] = None) -> Dict[str, Any]:
+    """Curated alias -> verified UniProt -> GO complex (exact, then semantic candidates).
+
+    Mirrors the glycan/disease/specimen path: deterministic tiers first, then semantic retrieval
+    whose candidates go to the single bounded adjudication call in N05. A match is never forced —
+    an unrecognised or non-protein phrase ("saliva proteins", "generic plasma protein") stays
+    unmapped rather than collecting whatever an API happened to rank first.
+    """
     if not name or not name.strip():
         return {"status": "none", "query": name}
-    # Single-gene protein -> UniProt; if UniProt has nothing, try Complex Portal.
-    hit = search_uniprot(name, species_name)
+    term = name.strip()
+
+    alias = PROTEIN_ALIASES.get(normalize_lookup_key(term))
+    if alias:
+        mapped_name, mapped_id, onto_name = alias
+        return {"status": "matched", "match_type": "alias", "query": term,
+                "mapped_name": mapped_name, "mapped_id": mapped_id, "ontology": onto_name}
+
+    hit = search_uniprot(term, species_name)
     if hit.get("mapped_id"):
-        return {"status": "matched", "query": name, **hit}
-    comp = search_complex(name, species_name)
-    if comp.get("mapped_id"):
-        return {"status": "matched", "query": name, **comp}
-    return {"status": "none", "query": name, "ontology": "UniProt"}
+        return {"status": "matched", "query": term, **hit}
+
+    # Multi-chain assemblies (immunoglobulins, fibrinogen, lipoprotein particles) are not single
+    # gene products, so UniProt legitimately has nothing; GO's cellular_component complex branch
+    # is the right target for them.
+    r = _local_lookup("go_complex", term, aliases={})
+    if r["match_type"] in ("alias", "exact"):
+        return {"query": term, **_from_entry(parse_go_entry, r["entry"], r["match_type"])}
+    if r["candidates"]:
+        return {"status": "candidates", "type": "protein", "query": term,
+                "candidates": r["candidates"]}
+    return {"status": "none", "query": term, "ontology": "UniProt"}
+
+
+# Which resource file backs each entity type, so an adjudicated id can be validated against it.
+_KIND_RESOURCE = {"glycan": "bgsl", "disease": "doid", "specimen": "uberon", "protein": "go_complex"}
+
+
+def canonicalize(entity_type: str, mapped_id: Optional[str], mapped_name: Optional[str]) -> Dict[str, Optional[str]]:
+    """Replace an adjudicated id/name pair with the canonical record from the source file.
+
+    The adjudicator returns the entry text it was shown, re-emitted by the model. Re-emission is
+    lossy: observed in production were a bGSL UUID with a whole group dropped (an id that exists
+    nowhere), a name/id pair naming two different terms, and an entry whose reformatting defeated
+    name-splitting so the "name" came back as the entire line. Looking the id up in the file makes
+    all three impossible — and an id that is not in the file is refused outright rather than
+    exported, because a fabricated identifier is worse than no identifier.
+    """
+    kind = _KIND_RESOURCE.get(entity_type)
+    parser = _ENTRY_PARSER.get(entity_type)
+    if not kind or not parser:
+        return {"mapped_name": mapped_name, "mapped_id": mapped_id}
+    try:
+        _init(kind)
+    except Exception:
+        return {"mapped_name": mapped_name, "mapped_id": mapped_id}
+
+    entry = _id_indexes.get(kind, {}).get(mapped_id or "")
+    if entry is None and mapped_name:
+        # id corrupted but the name may still be exact — recover through the name index
+        entry = _exact_dicts.get(kind, {}).get(normalize_lookup_key(mapped_name))
+    if entry is None:
+        return {"mapped_name": None, "mapped_id": None}
+    return parser(entry)
 
 
 # Map an accepted adjudication entry (verbatim ontology text) back to id/name by type.
-_ENTRY_PARSER = {"glycan": parse_bgsl_entry, "disease": parse_doid_entry, "specimen": parse_obo_entry}
+_ENTRY_PARSER = {"glycan": parse_bgsl_entry, "disease": parse_doid_entry,
+                 "specimen": parse_obo_entry, "protein": parse_go_entry}
+_KIND_PARSER.update({"bgsl": parse_bgsl_entry, "doid": parse_doid_entry,
+                     "uberon": parse_obo_entry, "go_complex": parse_go_entry})
 
 
 def parse_accepted_entry(entity_type: str, entry: str) -> Dict[str, Optional[str]]:
     parser = _ENTRY_PARSER.get(entity_type)
-    return parser(entry) if parser else {"mapped_name": _split_name(entry), "mapped_id": None, "ontology": None}
+    if not parser:
+        return {"mapped_name": _split_name(entry), "mapped_id": None, "ontology": None}
+    parsed = parser(entry)
+    canon = canonicalize(entity_type, parsed.get("mapped_id"), parsed.get("mapped_name"))
+    return {**parsed, **canon}

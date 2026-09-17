@@ -170,6 +170,8 @@ The Slurm script loads an Ollama module, starts the Ollama server, and executes 
 |   `-- workspace                      # Ontology term files + Chroma stores
 |       |-- bgsl_terms.txt             # glycan lexicon (built from a bGSL release TSV)
 |       |-- bgsl_vectorstore/
+|       |-- go_complex_terms.txt       # protein complexes (GO cellular_component)
+|       |-- go_complex_vectorstore/
 |       |-- disease_ontology_v2.txt
 |       |-- doid_vectorstore/
 |       |-- uberon_terms.txt
@@ -178,6 +180,8 @@ The Slurm script loads an Ollama module, starts the Ollama server, and executes 
 |-- scripts
 |   |-- fetch_abstracts.py             # PubMed query + abstract ingestion
 |   |-- build_bgsl_terms.py            # bGSL release TSV -> bgsl_terms.txt
+|   |-- build_go_complex_terms.py      # GO cellular_component -> go_complex_terms.txt
+|   |-- audit_curation_run.py          # adversarial audit (programmer/ontologist/biologist)
 |   |-- inspect_curation_run.py        # sanity report for one run directory
 |   |-- compare_curation_runs.py       # A/B two runs over the same input
 |   `-- 04_utils                       # XML/fulltext helper scripts
@@ -228,7 +232,13 @@ No LLM tool-calling loop. Each entity is resolved by exact/alias lookup, then se
 - disease → DOID
 - specimen → UBERON/CL (tissue/organ/fluid/circulating cell) or Cellosaurus (cell line)
 - species → NCBI Taxonomy
-- protein → UniProt (single gene) or Complex Portal (complex)
+- protein → curated alias → UniProt (single gene) → GO `cellular_component` complex branch
+
+Every API-backed lookup (UniProt, Cellosaurus, NCBI Taxonomy) **verifies** its result: a record is
+accepted only when the query IS one of that record's own labels, never merely a substring of one.
+This is not optional polish — `protein_name:IgG` returns the IgG *receptor* and
+`protein_name:transferrin` the transferrin *receptor*, and taking the first hit unchecked made
+~65% of protein ids wrong in an earlier run.
 A match is never forced; entities with no true equivalent stay unmapped.
 
 6. `N06_ValidateRefine`
@@ -239,6 +249,26 @@ on whether it performs alone.
 
 7. `N08_Exporter`
 Writes batched JSONL artifacts to `data/processed/curation/<run_name>/`.
+
+### Updating the protein-complex lexicon
+
+```sh
+python scripts/build_go_complex_terms.py
+```
+
+Downloads `go-basic.obo` if needed and writes `data/workspace/go_complex_terms.txt` — the
+`cellular_component` complex branch (~2000 terms), seeded from `protein-containing complex` and
+expanded to the leaves. This replaced the EBI Complex Portal API, which took the first search hit
+unchecked and was wrong on every assignment it made.
+
+### Lookup keys are folded; exported values are not
+
+Exact matching compares `normalize_lookup_key()` on BOTH sides — query and dictionary. It folds
+hyphens to spaces, Greek letters to words, accents and subscripts away, and deletes invisible
+characters. Measured against every term file, these folds introduce **zero** collisions, so the
+comparison after folding is still exact equality — not fuzzy matching. Exported values keep their
+original spelling. Alias tables are re-keyed through the same function at import, otherwise
+hand-written entries like `covid-19` would never be reachable.
 
 ### Schema rule: carried fields are required but nullable
 
@@ -307,15 +337,17 @@ python scripts/compare_curation_runs.py <run_a> <run_b>
 | bGSL (Biomarker Glycan Structure Lexicon; supersedes the retired GSD) | Glycan term mapping target | `data/workspace/bgsl_terms.txt` + Chroma in `data/workspace/bgsl_vectorstore/` |
 | Disease Ontology (DOID) | Disease normalization | Local text resource + Chroma |
 | Uberon / CL | Specimen and anatomy normalization | Local text resource + Chroma |
-| Cellosaurus | Cell line normalization | REST API lookup |
+| Cellosaurus | Cell line normalization | REST API lookup (verified; several code spellings tried) |
+| Gene Ontology (`cellular_component`) | Protein-complex normalization | `data/workspace/go_complex_terms.txt` + Chroma |
 | NCBI Taxonomy | Species normalization | Entrez taxonomy queries |
-| UniProt | Protein normalization | UniProt REST queries |
+| UniProt | Single-gene protein normalization | UniProt REST (`reviewed:true`, label-verified) |
 
 ### Output Data Artifacts
 
 Each run writes batch files such as:
 
 - `curated_list.jsonl` (resume and status tracking)
+- batch files hold up to 500 articles each
 - `curations_batch_001.jsonl` (primary curation payload)
 - `runlog_batch_001.jsonl` (counts and run summary)
 - `violations_batch_001.jsonl` (validation issues)

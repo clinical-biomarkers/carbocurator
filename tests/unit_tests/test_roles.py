@@ -324,3 +324,154 @@ def test_absorb_fills_blanks_and_unions_lists_without_overwriting(graph_mod):
     assert r["sample_preparation"] == "IgG isolated from serum by protein G"   # blank -> filled
     assert r["protein_name"] == "IgG"                                          # host wins conflict
     assert r["measurement_method"] == ["LC-MS/MS", "lectin ELISA"]             # lists unioned
+
+
+# --------------------------------------------- invisible / typographic character hygiene
+
+def test_typographic_hyphens_fold_to_ascii():
+    for variant in ("branched N\u2010glycan", "branched N\u2011glycan", "branched N\u2012glycan",
+                    "branched N\u2013glycan", "branched N\u2014glycan", "branched N\u2212glycan"):
+        assert utils._normalize_str(variant) == "branched N-glycan", repr(variant)
+
+
+def test_soft_hyphen_is_deleted_not_folded():
+    # U+00AD is an invisible line-break hint, so it must vanish rather than become "-".
+    # Observed in the wild, and it silently lost the relation at N04.
+    assert utils._normalize_str("trig\u00adalactosylated N-glycan") == "trigalactosylated N-glycan"
+    for zw in ("\u200b", "\u200c", "\u200d", "\ufeff"):
+        assert utils._normalize_str(f"Lewis{zw} x") == "Lewis x"
+
+
+def test_contaminated_glycan_still_matches_its_ner_surface():
+    # The N04 admission filter keys on this; a mismatch drops the whole relation.
+    entity_norm = {utils.normalize_lookup_key("trigalactosylated N-glycan"): "x"}
+    assert utils.normalize_lookup_key("trig\u00adalactosylated N-glycan") in entity_norm
+    # hyphens fold to spaces in a lookup key (orthography only — exported values keep the hyphen)
+    assert utils.normalize_lookup_key("Branched N\u2011Glycan") == "branched n glycan"
+    assert utils.normalize_lookup_key("branched N-glycan") == "branched n glycan"
+    assert utils._normalize_str("branched N\u2011glycan") == "branched N-glycan"
+
+
+def test_exact_dicts_are_keyed_the_same_way_queries_are():
+    # A few bGSL/DOID entries carry a typographic hyphen in their own label; keying the dict
+    # differently from the query would make those permanently unreachable by exact match.
+    line = "term: keratan sulfate\u2013related glycan antigens | bgsl_id: bGSL:1"
+    d = ontology._build_exact_dict("bgsl", [line])
+    assert utils.normalize_lookup_key("keratan sulfate-related glycan antigens") in d
+    assert utils.normalize_lookup_key("keratan sulfate\u2013related glycan antigens") in d
+
+
+# ------------------------------------------------------ API result verification (no fuzzy match)
+
+def test_api_verification_rejects_substring_hits():
+    # The bug this guards: UniProt's protein_name: search is a SUBSTRING match, so "IgG" returned
+    # the IgG *receptor* and "transferrin" the transferrin *receptor*. A record is acceptable only
+    # when the query IS one of its own labels.
+    labels = ontology._label_set(["IgG receptor FcRn large subunit p51"], ["FCGRT"])
+    assert not ontology._verified("IgG", labels)
+    assert ontology._verified("FCGRT", labels)
+    assert ontology._verified("IgG receptor FcRn large subunit p51", labels)
+
+
+def test_uniprot_tsv_name_splitting():
+    names = ontology._split_uniprot_names("Alpha-1-acid glycoprotein 1 (AGP 1) (Orosomucoid-1) (OMD 1)")
+    assert "Alpha-1-acid glycoprotein 1" in names and "AGP 1" in names and "Orosomucoid-1" in names
+
+
+def test_cell_line_code_key_and_query_forms():
+    assert ontology._code_key("A-549") == ontology._code_key("A549") == "a549"
+    # Cellosaurus only retrieves CVCL_0023 under "A-549", so the conventional spelling is tried
+    assert "A-549" in ontology._cell_line_query_forms("A549")
+    assert "MCF7" in ontology._cell_line_query_forms("MCF-7")
+    assert ontology._cell_line_query_forms("HeLa")[0] == "HeLa"
+
+
+def test_protein_aliases_are_well_formed():
+    import re as _re
+    for surface, (name, ident, onto_name) in ontology.PROTEIN_ALIASES.items():
+        assert surface == surface.lower(), surface
+        assert onto_name in ("UniProt", "GO"), surface
+        pattern = r"^GO:\d{7}$" if onto_name == "GO" else r"^[A-NR-Z][0-9][A-Z0-9]{3}[0-9]$|^[OPQ][0-9][A-Z0-9]{3}[0-9]$"
+        assert _re.match(pattern, ident), f"{surface} -> {ident}"
+
+
+def test_go_complex_entries_parse():
+    entry = "term: IgG immunoglobulin complex | go_id: GO:0071735 | exact_synonyms: IgG complex"
+    parsed = ontology.parse_go_entry(entry)
+    assert parsed["mapped_id"] == "GO:0071735"
+    assert parsed["mapped_name"] == "IgG immunoglobulin complex"
+    assert parsed["ontology"] == "GO"
+    assert set(ontology._build_exact_dict("go_complex", [entry])) == {
+        "igg immunoglobulin complex", "igg complex"}
+
+
+def test_bgsl_synonym_of_an_entity_is_admitted_not_dropped():
+    # The structure model may write a bGSL exact synonym instead of the NER surface form.
+    # Both must resolve to the same bGSL term, which is what makes the recovery exact-only.
+    a = ontology.resolve_glycan("bisecting GlcNAc")
+    b = ontology.resolve_glycan("bisecting N-acetylglucosamine")
+    assert a["match_type"] == b["match_type"] == "exact"
+    assert a["mapped_id"] == b["mapped_id"] is not None
+
+
+def test_greek_and_accent_folding_in_lookup_keys():
+    K = utils.normalize_lookup_key
+    assert K("\u03b1-1-antitrypsin") == K("alpha-1-antitrypsin")
+    assert K("haptoglobin-\u03b2 chain") == K("haptoglobin-beta chain")
+    assert K("Sj\u00f6gren") == K("Sjogren")
+    assert K("H\u2082O") == K("H2O")
+    # exported values must NOT be rewritten — only the key folds
+    assert utils._normalize_str("\u03b1-1-antitrypsin") == "\u03b1-1-antitrypsin"
+
+
+def test_alias_tables_are_rekeyed_so_hyphenated_entries_are_reachable():
+    # The tables are hand-written with ordinary spelling while queries arrive folded; without
+    # re-keying, every hyphenated alias ("covid-19") would be dead weight.
+    for table in (ontology.DISEASE_ALIASES, ontology.SPECIMEN_ALIASES,
+                  ontology.SPECIES_ALIASES, ontology.PROTEIN_ALIASES):
+        for k in table:
+            assert k == utils.normalize_lookup_key(k), k
+    assert utils.normalize_lookup_key("COVID-19") in ontology.DISEASE_ALIASES
+    assert utils.normalize_lookup_key("\u03b1-1-acid glycoprotein") in ontology.PROTEIN_ALIASES
+
+
+def test_protein_resolution_returns_a_typed_ontology():
+    # protein_id is either a UniProt accession or a GO complex id; the export must say which,
+    # and every tier must populate it (this was set in N05 but dropped before the export once).
+    for surface, expect in (("haptoglobin", "UniProt"), ("IgG", "GO")):
+        r = ontology.resolve_protein(surface, "Homo sapiens")
+        assert r["status"] == "matched" and r["ontology"] == expect, (surface, r)
+
+
+# ------------------------------------------- adjudicated ids are validated against the source
+
+def test_canonicalize_repairs_or_refuses_adjudicated_ids():
+    """The adjudicator echoes the entry text back, and re-emission is lossy.
+
+    All four inputs below were produced by a real run. A fabricated id must be refused outright:
+    a wrong identifier in a published dataset is worse than a blank one.
+    """
+    # a UUID with a whole group dropped — recovered through the name index
+    c = ontology.canonicalize("glycan", "bGSL:bc2960cd-1dab-5ae3-9b4d46d7c292", "sialyl Tn antigen")
+    assert c["mapped_id"] == "bGSL:bc2960cd-1dab-5ae3-9b36-9b4d46d7c292"
+    # name and id naming different terms — the file wins
+    c = ontology.canonicalize("glycan", "bGSL:2d94b307-f191-4a93-b3d3-aed2a711a25f", "FA4F1G4S4")
+    assert c["mapped_name"] == "FA4G4S4"
+    # a DOID entry whose reformatting defeated name splitting
+    c = ontology.canonicalize("disease", "DOID:2152", "Ovary epithelial cancer (DOID:2152) is an ...")
+    assert c["mapped_name"] == "Ovary epithelial cancer"
+    # an id that exists nowhere, with no recoverable name -> refused, not passed through
+    c = ontology.canonicalize("glycan", "bGSL:0000-not-real", "not a term in any lexicon")
+    assert c["mapped_id"] is None and c["mapped_name"] is None
+
+
+def test_bodyless_pmc_record_is_not_treated_as_full_text(graph_mod):
+    """PMC indexes many articles it does not host: efetch returns title/abstract/licence and no
+    <body>. A successful fetch must not be mistaken for having the full text."""
+    stub = {"TITLE": {"char": 87}, "ABSTRACT": {"char": 1957}, "LICENSE": {"char": 101}}
+    assert not graph_mod._has_article_body(stub)
+    assert not graph_mod._has_article_body({"TITLE": {"char": 50}, "ABSTRACT": {"char": 900}})
+    real = dict(stub, RESULTS={"char": 12000}, DISCUSSION={"char": 8000})
+    assert graph_mod._has_article_body(real)
+    # a body section present but empty is still no body
+    assert not graph_mod._has_article_body(dict(stub, RESULTS={"char": 0}))

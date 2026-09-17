@@ -114,7 +114,6 @@ class Metric(TypedDict, total=False):
 
 class RelationCandidate(TypedDict, total=False):
     glycan: str                              # surface or provisional norm_id
-    glycan_metadata: Optional[str]           # ratio info, lectin binding, descriptors (big, highly, etc.)
     biomarker_role: List[str]                # non-exclusive BEST roles, e.g. ["diagnostic","monitoring"]
     role_annotations: Dict[str, Any]         # role-specific fields (keys per roles.ROLE_SPECS)
     is_multicomponent: bool                  # part of a multi-biomarker panel/score
@@ -128,7 +127,6 @@ class RelationCandidate(TypedDict, total=False):
     evidence_sentence_indexes: List[int]     # sentence numbers from corpus_indexed keys
     evidence_locators: List[SentenceIndexed] # populated post-processing
     metrics: List[Metric]
-    negated_or_hedged: bool
     measurement_method: List[str]            # instrument/assay used, not the statistical model
 
 class Candidates(TypedDict, total=False):
@@ -150,7 +148,6 @@ class MappedRelation(TypedDict, total=False):
     glycan_name: Optional[str]                   # original surface form
     glycan_mapped_name: Optional[str]            # preferred name from ontology
     glycan_id: Optional[str]                     # bGSL term id or placeholder
-    glycan_metadata: Optional[str]               # supplementary descriptors from extraction stage
     glycan_entity_metadata: Optional[GlycanEntityMetadata]  # carry entity metadata (descriptor/alignment/aglycon)
     disease_name: Optional[str]                  # original disease text
     disease_mapped_name: Optional[str]           # preferred disease label
@@ -162,7 +159,8 @@ class MappedRelation(TypedDict, total=False):
     species_id: Optional[str]                    # NCBI TaxID if available
     protein_name: Optional[str]                  # original protein text
     protein_mapped_name: Optional[str]           # canonical protein label
-    protein_id: Optional[str]                    # UniProt accession if protein specified
+    protein_id: Optional[str]                    # UniProt accession, or GO id for a complex
+    protein_ontology: Optional[str]              # "UniProt" (single gene) or "GO" (complex)
     biomarker_role: List[str]                    # non-exclusive BEST roles
     role_annotations: Dict[str, Any]             # role-specific fields (keys per roles.ROLE_SPECS)
     is_multicomponent: bool                      # part of a multi-biomarker panel/score

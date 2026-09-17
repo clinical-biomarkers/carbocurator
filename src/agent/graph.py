@@ -69,6 +69,7 @@ from utils import (
     _relations_found,
     _dedup_relations,
     invoke_and_parse,
+    normalize_lookup_key,
     build_index_lookup,
     build_sections_dict,
     resolve_evidence_locators,
@@ -85,7 +86,6 @@ from utils import (
     assemble_summarized_fulltext_for_ner,
 
     # N04 — Relation helpers
-    negation_hedge_detector,
     normalize_measurement_methods,
 )
 
@@ -114,6 +114,9 @@ NANO_MODEL = build_chat_ollama(config_data=config_data, model_key="nano_model", 
 
 # Safety limits (avoid runaway generations / context truncation)
 NER_MAX_INPUT_CHARS = 1500000
+
+# Articles per exported batch file.
+BATCH_SIZE = 500
 
 
 # Grammar-constrain every fixed-structure call: gpt-oss:20b under repeat_penalty=1.4 mangles
@@ -193,6 +196,19 @@ def node_n01_screener(state: AgentState) -> AgentState:
 
     return node_n01_output
 
+# Sections every PMC record carries even when the publisher deposits no full text. Anything
+# outside this set is real article body.
+_NON_BODY_SECTIONS = {"TITLE", "ABSTRACT", "LICENSE"}
+
+
+def _has_article_body(section_lengths: Dict[str, Any]) -> bool:
+    """True when the retrieved record contains at least one section of actual article body."""
+    return any(
+        name.upper() not in _NON_BODY_SECTIONS and (info or {}).get("char", 0) > 0
+        for name, info in (section_lengths or {}).items()
+    )
+
+
 # N02 — Full Text Retrieval   # A little messy
 def node_n02_retrieval(state: AgentState) -> AgentState:
     _print_msg("INFO", "Running N02: Full Text Retrieval")
@@ -216,7 +232,6 @@ def node_n02_retrieval(state: AgentState) -> AgentState:
 
     try:
         corpus_raw = retrieve_pmc_fulltext(str(pmcid))
-        flags["can_use_fulltext"] = True
         flags["fulltext_license"] = corpus_raw.get("License")
 
         # Index sentences from corpus_raw
@@ -225,6 +240,20 @@ def node_n02_retrieval(state: AgentState) -> AgentState:
         ### Note TO DEVELOPER: Chunking is currently not supported but intended in future versions
         section_lengths = count_chars_per_section(corpus_indexed)
         total_chars = sum(v["char"] for v in section_lengths.values())
+
+        # A successful fetch is NOT the same as having the full text. For an article PMC indexes
+        # but does not host under an open licence, efetch returns a record with no <body> at all —
+        # title, abstract and a licence statement only. Treating that as "fulltext" mislabelled
+        # 88 of 493 articles in an earlier run (17.8%), and cost them yield: they were routed
+        # through the full-text path (section filter + summariser over a three-section stub, with
+        # the licence text mined as content) instead of the abstract path, and produced relations
+        # at 35% versus 45% for articles correctly handled as abstract-only.
+        if not _has_article_body(section_lengths):
+            _print_msg("INFO", f"PMC{pmcid} has no article body (abstract-only record); using abstract mode")
+            flags["fulltext_license"] = corpus_raw.get("License")
+            return {"flags": flags}
+
+        flags["can_use_fulltext"] = True
         if total_chars > 300000: # threshold approximating the model input tokens limit
             flags["text_mode"] = "chunked"
         else:
@@ -490,7 +519,7 @@ def _assemble_re_text(title, corpus_indexed, section_titles, summarized_sections
 # Free-text/pass-through fields the folded relation may carry when the host does not. The host
 # always wins a conflict; this only fills blanks, so folding can never overwrite an extraction.
 _ABSORB_FILL_IF_BLANK = (
-    "sample_preparation", "specimen_annotation", "glycan_metadata", "protein_name", "species",
+    "sample_preparation", "specimen_annotation", "protein_name", "species",
 )
 _ABSORB_UNION_LISTS = ("measurement_method", "metrics")
 
@@ -654,10 +683,6 @@ def _postprocess_relations(extracted: List[Dict[str, Any]], corpus_indexed: Dict
             {"name": m.get("name", ""), "value": m.get("value"), "raw": m.get("raw")}
             for m in (rel.get("metrics", []) or [])
         ]
-        if "negated_or_hedged" not in rel:
-            ev_txt = " ".join(t for t in evidence_texts if t)
-            hedges = negation_hedge_detector(ev_txt) if ev_txt else {}
-            rel["negated_or_hedged"] = bool(hedges.get("negated") or hedges.get("hedged"))
         if not str(rel.get("specimen") or "").strip():
             recovered = _backfill_specimen_from_evidence(evidence_texts)
             if recovered:
@@ -688,8 +713,24 @@ def run_role_driven_re(state, re_text, corpus_indexed, entities, node_prefix):
     # Normalized lookup so minor reformatting (case/whitespace) by the role-ID or structure model
     # does not drop a glycan that the NER step did extract; canonicalize back to the NER surface.
     def _ekey(s: Optional[str]) -> str:
-        return re.sub(r"\s+", " ", (s or "").strip().lower())
+        # Same canonicalisation the ontology dictionaries use, so an invisible soft hyphen or a
+        # typographic dash in the structure model's output cannot orphan a glycan from its own
+        # NER surface form.
+        return normalize_lookup_key(s)
     entity_norm = {_ekey(t): t for t in entity_terms}
+
+    def _bgsl_key(term: Optional[str]) -> Optional[str]:
+        """The bGSL id a glycan term resolves to by EXACT term/synonym lookup, else None."""
+        if not term:
+            return None
+        res = onto.resolve_glycan(term)
+        return res.get("mapped_id") if res.get("match_type") in ("exact", "alias") else None
+
+    entity_by_bgsl = {}
+    for t in entity_terms:
+        key = _bgsl_key(t)
+        if key:
+            entity_by_bgsl.setdefault(key, t)
 
     roles_present: List[Tuple[str, List[str]]] = []
     for item in (rid_json.get("roles", []) if isinstance(rid_json, dict) else []):
@@ -718,22 +759,66 @@ def run_role_driven_re(state, re_text, corpus_indexed, entities, node_prefix):
         if not describe_text:
             continue
 
-        # Step 3 — structure (grammar-constrained to this role's schema; description-only input)
+        # Step 3 — structure (grammar-constrained to this role's schema; description-only input).
+        #
+        # Asked for N glycans at once, the model sometimes emits fewer than it was given: with
+        # repeat_penalty applied over the whole generation, writing several near-identical JSON
+        # objects pushes the later ones off-distribution. Measured on a 4-component panel over 3
+        # repeats: the batched call returned 1, 4, 4 of 4, and the losses were tail-biased
+        # (position 1 never lost; positions 2-4 lost together).
+        #
+        # The fix is adaptive rather than unconditional. Always splitting into one call per glycan
+        # recovered 4/4 every time BUT filled noticeably fewer context fields (61% vs 73%) and
+        # invented variant spellings ("trigallactosylated"), because a single-glycan call has less
+        # to anchor on. So: batch first, then re-ask ONLY for components the batch dropped that
+        # the description demonstrably describes. Costs nothing when the batch succeeds.
         s_model = re_model.bind(format=build_structure_schema(role))
-        struct_input = (
-            f"<ENTITIES>\n{json.dumps(glys)}\n</ENTITIES>\n\n"
-            f"<DESCRIPTION>\n{describe_text}\n</DESCRIPTION>"
-        )
-        s_resp, sm2, sr2, s_json, slog = invoke_and_parse(
-            SystemMessage(content=build_structure_prompt(role)), HumanMessage(content=struct_input),
-            s_model, node_id=f"{node_prefix}_{role}_structure",
-        )
-        messages += sm2; reasonings += sr2; llm_logs.append(slog)
 
-        for rel in (s_json.get("relations", []) if isinstance(s_json, dict) else []) or []:
+        def _structure_call(ask: List[str], node: str) -> List[Dict[str, Any]]:
+            struct_input = (
+                f"<ENTITIES>\n{json.dumps(ask)}\n</ENTITIES>\n\n"
+                f"<DESCRIPTION>\n{describe_text}\n</DESCRIPTION>"
+            )
+            _resp, _m, _r, sj, _log = invoke_and_parse(
+                SystemMessage(content=build_structure_prompt(role)),
+                HumanMessage(content=struct_input), s_model, node_id=node,
+            )
+            messages.extend(_m); reasonings.extend(_r); llm_logs.append(_log)
+            return (sj.get("relations", []) if isinstance(sj, dict) else []) or []
+
+        raw_rels = _structure_call(glys, f"{node_prefix}_{role}_structure")
+
+        if len(glys) > 1:
+            returned = {_ekey(r.get("glycan")) for r in raw_rels}
+            described = _ekey(describe_text)
+            for gly in glys:
+                if _ekey(gly) in returned or _ekey(gly) not in described:
+                    continue  # already structured, or the description never covered it
+                messages.append(AIMessage(content=(
+                    f"Node_{node_prefix}_{role}_structure. NOTE: {gly!r} was described but missing "
+                    f"from the batched output; re-asking for it alone."
+                )))
+                raw_rels += _structure_call([gly], f"{node_prefix}_{role}_structure_retry")
+
+        for rel in raw_rels:
             canon = entity_norm.get(_ekey(rel.get("glycan")))
             if canon is None:
-                continue  # do not admit glycans outside the NER entity list
+                # Before dropping it: the structure model sometimes writes a bGSL EXACT SYNONYM of
+                # the entity instead of the entity's own surface ("bisecting N-acetylglucosamine"
+                # for "bisecting GlcNAc"). That is the same glycan, so resolve both through bGSL
+                # and accept when they land on the same term — still an exact-match test, no
+                # fuzziness, and it recovers a real relation the filter used to discard.
+                canon = entity_by_bgsl.get(_bgsl_key(rel.get("glycan")))
+            if canon is None:
+                # Do not admit glycans outside the NER entity list — but say so. This used to be
+                # a bare `continue`, which made a whole class of loss invisible: the structure
+                # model occasionally retypes a glycan (an invisible character, a variant
+                # spelling) and the relation vanished with no violation, message or counter.
+                messages.append(AIMessage(content=(
+                    f"Node_{node_prefix}_{role}_structure. WARN: dropped relation for glycan "
+                    f"{rel.get('glycan')!r} — not in the NER entity list."
+                )))
+                continue
             rel["glycan"] = canon  # canonicalize to the NER surface form
             rel["biomarker_role"] = [role]
             rel["role_annotations"] = {role: rel.get("role_annotations", {}) or {}}
@@ -840,7 +925,7 @@ def node_n05_mapper(state: AgentState) -> AgentState:
         }
         for etype, res in rr.items():
             _tally_match_type(etype, res, match_stats)
-        for etype in ("glycan", "disease", "specimen"):
+        for etype in ("glycan", "disease", "specimen", "protein"):
             if rr[etype].get("status") == "candidates":
                 rr[etype]["_adj_id"] = _register(etype, rr[etype])
         per_rel.append(rr)
@@ -878,13 +963,13 @@ def node_n05_mapper(state: AgentState) -> AgentState:
         g_name, g_id, g_onto = _finalize(rr["glycan"], "glycan")
         d_name, d_id, d_onto = _finalize(rr["disease"], "disease")
         sp_name, sp_id, sp_onto = _finalize(rr["specimen"], "specimen")
-        species_res, protein_res = rr["species"], rr["protein"]
+        pr_name, pr_id, pr_onto = _finalize(rr["protein"], "protein")
+        species_res = rr["species"]
 
         mapped.append({
             "glycan_name": onto.normalize_glycan_term(r.get("glycan")),
             "glycan_mapped_name": g_name,
             "glycan_id": g_id,
-            "glycan_metadata": r.get("glycan_metadata"),
             "disease_name": r.get("disease"),
             "disease_mapped_name": d_name,
             "disease_id": d_id,
@@ -903,9 +988,10 @@ def node_n05_mapper(state: AgentState) -> AgentState:
             "species_name": species_res.get("query"),
             "species_mapped_name": species_res.get("mapped_name"),
             "species_id": species_res.get("mapped_id"),
-            "protein_name": protein_res.get("query"),
-            "protein_mapped_name": protein_res.get("mapped_name"),
-            "protein_id": protein_res.get("mapped_id"),
+            "protein_name": rr["protein"].get("query"),
+            "protein_mapped_name": pr_name,
+            "protein_id": pr_id,
+            "protein_ontology": pr_onto,
             "biomarker_role": r.get("biomarker_role", []),
             "role_annotations": r.get("role_annotations", {}),
             "is_multicomponent": bool(r.get("is_multicomponent")),
@@ -913,7 +999,6 @@ def node_n05_mapper(state: AgentState) -> AgentState:
             "evidence_locators": r.get("evidence_locators", []),
             "metrics": r.get("metrics", []),
             "measurement_method": r.get("measurement_method", []),
-            "negated_or_hedged": r.get("negated_or_hedged", False),
             "notes": None,
         })
 
@@ -1019,7 +1104,6 @@ def node_n06_validate_refine(state: AgentState) -> AgentState:
             "glycan_name": rel.get("glycan_name"),
             "glycan_mapped_name": rel.get("glycan_mapped_name"),
             "glycan_id": rel.get("glycan_id") or "unmapped",
-            "glycan_metadata": rel.get("glycan_metadata"),
             "disease_name": rel.get("disease_name"),
             "disease_mapped_name": rel.get("disease_mapped_name"),
             "disease_id": rel.get("disease_id") or "unmapped",
@@ -1030,6 +1114,7 @@ def node_n06_validate_refine(state: AgentState) -> AgentState:
             "protein_name": rel.get("protein_name"),
             "protein_mapped_name": rel.get("protein_mapped_name"),
             "protein_id": rel.get("protein_id"),
+            "protein_ontology": rel.get("protein_ontology"),
             "biomarker_role": rel.get("biomarker_role", []),
             "role_annotations": rel.get("role_annotations", {}),
             "role_required_evidence": _role_required_evidence(rel.get("biomarker_role", [])),
@@ -1166,7 +1251,7 @@ def node_n06_validate_refine(state: AgentState) -> AgentState:
 # N08 — Exporter
 def node_n08_exporter(state: AgentState) -> AgentState:
     """
-    Export curation results to JSONL files with batching (100 curations per file).
+    Export curation results to JSONL files with batching (BATCH_SIZE curations per file).
     Files are organized in batches: *_batch_001.jsonl, *_batch_002.jsonl, etc.
     """
     _print_msg("INFO", "Running N08: Exporting Curations")
@@ -1191,7 +1276,7 @@ def node_n08_exporter(state: AgentState) -> AgentState:
     curation_batch_path = curation_dir / f"curations_batch_{current_batch:03d}.jsonl"
     articles_in_batch = _count_lines(curation_batch_path)
 
-    if articles_in_batch >= 100:
+    if articles_in_batch >= BATCH_SIZE:
         current_batch += 1
         curation_batch_path = curation_dir / f"curations_batch_{current_batch:03d}.jsonl"
         articles_in_batch = 0
@@ -1316,7 +1401,6 @@ def node_n08_exporter(state: AgentState) -> AgentState:
             "glycan_name": rel.get("glycan_name"),
             "glycan_mapped_name": rel.get("glycan_mapped_name"),
             "glycan_id": rel.get("glycan_id"),
-            "glycan_metadata": rel.get("glycan_metadata"),
             "glycan_entity_metadata": glycan_entity_metadata,
             "disease_name": rel.get("disease_name"),
             "disease_mapped_name": rel.get("disease_mapped_name"),
@@ -1329,13 +1413,15 @@ def node_n08_exporter(state: AgentState) -> AgentState:
             "protein_name": rel.get("protein_name"),
             "protein_mapped_name": rel.get("protein_mapped_name"),
             "protein_id": rel.get("protein_id"),
+            # UniProt for a single-gene product, GO for a multi-chain complex — without this the
+            # accession type is ambiguous downstream.
+            "protein_ontology": rel.get("protein_ontology"),
             "biomarker_role": rel.get("biomarker_role", []),
             "role_annotations": rel.get("role_annotations", {}),
             "is_multicomponent": bool(rel.get("is_multicomponent")),
             "direction": rel.get("direction"),
             "metrics": rel.get("metrics", []),
             "measurement_method": rel.get("measurement_method", []),
-            "negated_or_hedged": rel.get("negated_or_hedged", False),
             "evidence_sentences": evidence_sentences,
         }
 
@@ -1476,7 +1562,7 @@ def node_n08_exporter(state: AgentState) -> AgentState:
                 f.write(json.dumps(metadata_record, ensure_ascii=False) + "\n")
     
     articles_in_batch += 1
-    _print_msg("INFO", f"[N08] Exported to batch {current_batch:03d} (article {articles_in_batch}/100)")
+    _print_msg("INFO", f"[N08] Exported to batch {current_batch:03d} (article {articles_in_batch}/{BATCH_SIZE})")
     
     return {
         "outputs": {

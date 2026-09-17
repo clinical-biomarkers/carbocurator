@@ -116,7 +116,6 @@ def build_structure_schema(role: str) -> dict:
         "type": "object",
         "properties": {
             "glycan": {"type": "string", "description": "exact glycan term from the entity list"},
-            "glycan_metadata": _nullable_string("ratio/lectin-binding/other local descriptors"),
             "disease": {"type": "string", "description": "disease/condition named in the text"},
             "change": {
                 "type": "string",
@@ -150,7 +149,6 @@ def build_structure_schema(role: str) -> dict:
                 },
             },
             "evidence_sentence_indexes": {"type": "array", "items": {"type": "integer"}},
-            "negated_or_hedged": {"type": "boolean"},
             "is_multicomponent": {"type": "boolean", "description": "part of a multi-biomarker panel/score"},
             "role_annotations": {
                 "type": "object",

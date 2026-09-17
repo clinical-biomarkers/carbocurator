@@ -28,8 +28,10 @@ the small `gpt-oss:20b` model.
         (3) structure   per present role: grammar-constrained JSON with that role's schema
     N05 Ontology        DETERMINISTIC (previously cancelled the LLM tool-calling loop): exact/alias -> semantic(top-k=8)
                         -> single bounded adjudication call for semantic-only hits. Role/type-aware
-                        routing (uniprot vs complex; uberon vs CL vs cellosaurus; disease-tissue ->
-                        nearest non-disease specimen + annotation). No fuzzy match on glycans/cell lines.
+                        routing (alias -> uniprot -> GO complex; uberon vs CL vs cellosaurus;
+                        disease-tissue -> nearest non-disease specimen + annotation).
+                        No fuzzy match anywhere: every API hit is accepted only when the query IS
+                        one of the record's own labels, never a substring of one.
     N06 Validate/Refine per-relation, role-aware; sees is_multicomponent so a panel COMPONENT is
                         judged on membership, not on whether it discriminates alone
     N07 Export          role_annotations subset per row
@@ -47,6 +49,11 @@ the small `gpt-oss:20b` model.
   (CSF -> cerebrospinal fluid); disease tissue -> nearest non-disease term + annotation
   (breast tumor -> breast + "tumor"); tissue microarray -> the specific tissue.
 - Ontology matching never forces a match (null is allowed).
+- Structure step batches all of a role's glycans into one call, then RE-ASKS individually for any
+  component the batch dropped that the description does describe. Measured: the batched call
+  returned 1/4, 4/4, 4/4 on a 4-component panel (tail-biased losses, the repetition-penalty
+  signature), while always-per-glycan recovered 4/4 but filled fewer context fields (61% vs 73%)
+  and invented variant spellings. Adaptive retry gets the recall without that cost.
 - Every field the structure prompt names is required-but-nullable in the schema: grammar-constrained
   decoding omits optional properties, so an optional field the prompt asks for comes back empty.
 - specimen carries the anatomy; a disease/state qualifier goes to specimen_annotation

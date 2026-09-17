@@ -177,9 +177,9 @@ def main() -> None:
     print(f"    protein_id               {filled('protein_id'):5d} / {n}  {pct(filled('protein_id'), n)}")
 
     print("\n  other field fill rates:")
-    for k in ("glycan_metadata", "species_name", "protein_name", "sample_preparation",
+    for k in ("species_name", "protein_name", "sample_preparation",
               "direction", "metrics", "measurement_method", "is_multicomponent",
-              "negated_or_hedged", "evidence_sentences"):
+              "evidence_sentences"):
         v = filled(k)
         print(f"    {k:24s} {v:5d} / {n}  {pct(v, n)}")
 

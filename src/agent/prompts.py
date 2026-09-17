@@ -251,7 +251,8 @@ def build_structure_prompt(role: str) -> str:
 
     return f"""
 Convert the verbal {label} biomarker descriptions into structured JSON that matches the provided
-schema. Produce one relation object per described {label} glycan biomarker.
+schema. Produce one relation object per described {label} glycan biomarker. If the description
+supports none, return {{"relations": []}} — an empty list, never an empty reply.
 
 Identity fields (required): glycan (copied EXACTLY from ENTITIES), disease, change, specimen,
 evidence_sentence_indexes (the supporting <S:n> integers).
@@ -301,7 +302,9 @@ Type-specific rules:
 - disease (DOID): accept the concept named in the text. If the text is broad ("cancer"), keep the
   broad concept — do NOT upgrade to a subtype. Do not map non-disease phrases (e.g. "tumor growth").
 - specimen (UBERON/CL): accept the equivalent tissue/organ/body-fluid/cell/cell-line term.
-- protein (UniProt): accept the entry for the same gene/protein and species.
+- protein (GO complex): the candidates are protein COMPLEXES. Accept one only if the query names
+  that same assembly. A generic phrase ("plasma proteins", "saliva proteins") is not a complex —
+  return null.
 
 You will receive:
 {
