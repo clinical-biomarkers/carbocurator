@@ -5,6 +5,7 @@ data/processed/curation/
 data/workspace/*_vectorstore/
 logs/
 scripts/temp_storage.py
+ollama.log
 
 
 # Byte-compiled / optimized / DLL files
