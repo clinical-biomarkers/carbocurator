@@ -41,7 +41,13 @@ def check_vectorstores() -> Optional[str]:
 
 
 def run_fixture(input_path: Path, out_dir: Path, on_article: Optional[Callable[[dict], None]] = None) -> None:
-    """Process every line of `input_path` with the production loop, writing batch files into `out_dir`."""
+    """Process every line of `input_path` with the production loop, writing batch files into `out_dir`.
+
+    Works on both layouts: the refactored package (src/carbocurator) and the baseline commit e0c4678
+    (src/agent), so the same harness can record on the baseline and replay on main.
+    """
+    if not (REPO / "src" / "carbocurator" / "cli.py").exists():
+        return _run_baseline_layout(input_path, out_dir, on_article)
     from carbocurator import cli
 
     original = cli.build_agent_state_from_input_obj
@@ -67,3 +73,52 @@ def _reset_ontology_caches() -> None:
     for cache in (ontology._vectorstores, ontology._exact_dicts, ontology._id_indexes):
         cache.clear()
     ontology._embeddings = None
+
+
+def _run_baseline_layout(input_path: Path, out_dir: Path, on_article) -> None:
+    """The pre-refactor layout: flat modules in src/agent, run loop under graph.py's __main__."""
+    import json
+    import sys
+
+    src = REPO / "src" / "agent"
+    if str(src) not in sys.path:
+        sys.path.insert(0, str(src))
+    import graph as g  # import-time side effects of the baseline: config, models, diagram attempt
+    from utils import (line_hash_check, validate_schema, build_agent_state_from_input_obj,
+                       update_curated_status)
+    from schemas import INPUT_SCHEMA
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    g.curation_dir = out_dir                     # N08 writes to this module global
+    list_path = out_dir / "curated_list.jsonl"
+    list_path.touch(exist_ok=True)
+
+    # Mirrors the `if __name__ == "__main__"` loop of src/agent/graph.py at e0c4678.
+    with open(input_path, "r", encoding="utf-8") as inputf:
+        for current_line, line in enumerate(inputf, start=1):
+            input_json = json.loads(line)
+            registration = line_hash_check(line, list_path, inputs=input_json)
+            record = registration.get("record", {})
+            ingest_hash = registration.get("ingest_hash", "")
+            article_index = registration.get("record_index", current_line - 1)
+            processing_id = record.get("processing_id", input_json.get("processing_id", f"line-{current_line}"))
+            pmid = record.get("pmid", input_json.get("pmid", "unknown"))
+            if registration.get("action", "process") == "skip":
+                continue
+            if validate_schema(input_json, INPUT_SCHEMA) != "valid":
+                update_curated_status(processing_id, pmid, list_path, "error", ingest_hash=ingest_hash)
+                continue
+            CURRENT.clear()
+            CURRENT.update(input_json)
+            if on_article:
+                on_article(input_json)
+            state = build_agent_state_from_input_obj(input_json, ingest_hash=ingest_hash,
+                                                     article_index=article_index)
+            try:
+                for _ in g.app.stream(state, stream_mode="updates"):
+                    pass
+                update_curated_status(processing_id, pmid, list_path, "completed", ingest_hash=ingest_hash)
+            except Exception:
+                import traceback
+                traceback.print_exc()
+                update_curated_status(processing_id, pmid, list_path, "error", ingest_hash=ingest_hash)

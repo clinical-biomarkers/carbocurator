@@ -20,14 +20,19 @@ model parameters, node order and every exported JSON file stay byte-identical. B
   requires byte-identical prompts (all 7 roles), role specs and schemas (key order included).
 
 ### Recording real replies (GPU machine)
+The harness drives both layouts (`tests/golden/driver.py`), so record on the untouched baseline and
+replay on main. From the main checkout, with `ollama serve` running and network access:
 ```
-git worktree add ../carbocurator-baseline e0c4678      # the baseline, pre-refactor code
-cp -r tests ../carbocurator-baseline/                  # the harness is new; copy it in
-cd ../carbocurator-baseline
-python -m tests.golden.record --mode live --name live  # needs ollama serve + network
-cp -r tests/fixtures/golden/live <main checkout>/tests/fixtures/golden/
-cd <main checkout> && python -m pytest tests/golden -q # replays scripted AND live
+git worktree add ../carbocurator-baseline e0c4678
+rm -rf ../carbocurator-baseline/tests && cp -R tests ../carbocurator-baseline/tests
+for d in data/workspace/*_vectorstore; do ln -s "$PWD/$d" "../carbocurator-baseline/$d"; done
+(cd ../carbocurator-baseline && python -m tests.golden.record --mode live --name live)
+cp -R ../carbocurator-baseline/tests/fixtures/golden/live tests/fixtures/golden/
+python -m pytest tests/golden -q                       # replays scripted AND live on main
+git worktree remove --force ../carbocurator-baseline
 ```
+Done today with `--mode scripted` (this procedure, minus the network): the baseline produced the same 49
+request keys and outputs with zero differences from the committed `scripted` recording.
 `record` refuses to start if a vector store is missing or stale (the ontology module would otherwise
 delete and rebuild it).
 
@@ -69,6 +74,7 @@ delete and rebuild it).
 | 15 | Unit tests for pure parts (tests/unit_tests/test_pure.py): routers, documented node set, pinned initial state (flags key order), dict reducer, extract_json, index_corpus offsets, assembled model text, evidence lookup, run registry skip/process, input schema | tests only |
 | 16 | README: new run commands, package layout, embedding model name (code uses mxbai-embed-large:335m, README said bge-large), removed the retired `negated_or_hedged` field and the missing `biomarker.md` reference, Development section; doc/per_role_design.md: N07 → N08, historical file names flagged | docs only |
 | 17 | Golden driver clears the ontology module caches before and after a replay, so cached fake vector stores cannot leak into other tests (they had been making 2 environment-dependent unit tests pass spuriously) | tests only |
+| 18 | Golden driver also runs the baseline (src/agent) layout, so recordings are made on e0c4678 and replayed on main; recording steps updated | verified: scripted re-record on a baseline worktree = same 49 request keys, zero output diffs |
 
 ## Deletions
 | commit | item | evidence |
