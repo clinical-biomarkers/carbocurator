@@ -9,6 +9,7 @@ from typing import List, Optional
 
 from carbocurator import config
 from carbocurator.console import _print_msg
+from carbocurator.llm import DEFAULT_METER
 from carbocurator.registry import line_hash_check, update_curated_status, validate_schema
 from carbocurator.schemas import INPUT_SCHEMA
 from carbocurator.state import build_agent_state_from_input_obj
@@ -131,6 +132,7 @@ def run_corpus(input_path: Path, curation_dir: Path) -> None:
         print(f"Total errors: {error_count}")
         print(f"Output directory: {curation_dir}")
         print(f"Curated list path: {list_path}")
+        print(f"LLM usage: {DEFAULT_METER.summary()}")
         print(f"{'='*80}\n")
 
 

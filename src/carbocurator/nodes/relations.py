@@ -229,7 +229,7 @@ def run_role_driven_re(state, re_text, corpus_indexed, entities, node_prefix):
         return {"candidates": cands}
 
     # Step 1 — role identification (grammar-constrained)
-    rid_model = re_model.bind(format=build_role_id_schema())
+    rid_model = re_model.with_schema(build_role_id_schema())
     rid_resp, m, r, rid_json, log = invoke_and_parse(
         SystemMessage(content=ROLE_ID_SYS_PROMPT), HumanMessage(content=re_text),
         rid_model, node_id=f"{node_prefix}_roleid",
@@ -298,7 +298,7 @@ def run_role_driven_re(state, re_text, corpus_indexed, entities, node_prefix):
         # invented variant spellings ("trigallactosylated"), because a single-glycan call has less
         # to anchor on. So: batch first, then re-ask ONLY for components the batch dropped that
         # the description demonstrably describes. Costs nothing when the batch succeeds.
-        s_model = re_model.bind(format=build_structure_schema(role))
+        s_model = re_model.with_schema(build_structure_schema(role))
 
         def _structure_call(ask: List[str], node: str) -> List[Dict[str, Any]]:
             struct_input = (
