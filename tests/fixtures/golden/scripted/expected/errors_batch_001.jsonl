@@ -1,0 +1,7 @@
+{"processing_id": "PID:0004453", "pmid": "8455029", "error_messages": []}
+{"processing_id": "PID:9000001", "pmid": "90000001", "error_messages": []}
+{"processing_id": "PID:0003552", "pmid": "12089170", "error_messages": [{"role": "ai", "content": "Node_n04a_diagnostic_structure. NOTE: 'Sialyl Lewis X' was described but missing from the batched output; re-asking for it alone."}, {"role": "ai", "content": "Node_n04a_diagnostic_structure. WARN: dropped relation for glycan 'Garbage glycan' — not in the NER entity list."}]}
+{"processing_id": "PID:0000110", "pmid": "39849179", "error_messages": [{"role": "ai", "content": "Node_n03_section_summarizer. WARN: Response may be truncated (done_reason=length)."}, {"role": "ai", "content": "Node_n06_rel_1. ERROR: LLM output is not valid JSON. Expecting value: line 1 column 1 (char 0)"}]}
+{"processing_id": "PID:0000204", "pmid": "39519775", "error_messages": [{"role": "ai", "content": "Node_n04a. NOTE: role-ID empty; defaulted to diagnostic."}, {"role": "ai", "content": "Node_n04a_diagnostic_structure. WARN: dropped relation for glycan 'triantennary glycan' — not in the NER entity list."}]}
+{"processing_id": "PID:0001038", "pmid": "31266306", "error_messages": []}
+{"processing_id": "PID:9000002", "pmid": "90000002", "error_messages": [{"role": "ai", "content": "Node_n01. Missing abstract text for screening."}]}

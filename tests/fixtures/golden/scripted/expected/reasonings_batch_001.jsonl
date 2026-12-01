@@ -1,0 +1,6 @@
+{"processing_id": "PID:0004453", "pmid": "8455029", "reasonings": [{"role": "ai", "content": "Node_n01. Animal study."}]}
+{"processing_id": "PID:9000001", "pmid": "90000001", "reasonings": [{"role": "ai", "content": "Node_n01. Needs tables."}]}
+{"processing_id": "PID:0003552", "pmid": "12089170", "reasonings": [{"role": "ai", "content": "Node_n01. Clear abstract."}, {"role": "ai", "content": "Node_n04a_diagnostic_describe. Two glycans."}, {"role": "ai", "content": "Node_n04a_diagnostic_structure. structured"}]}
+{"processing_id": "PID:0000110", "pmid": "39849179", "reasonings": [{"role": "ai", "content": "Node_n01. Needs tables."}, {"role": "ai", "content": "Node_n04_diagnostic_describe. Diagnostic."}, {"role": "ai", "content": "Node_n04_monitoring_describe. A2F bisect N-glycan rises over 2 years in serum of MASLD patients."}]}
+{"processing_id": "PID:0000204", "pmid": "39519775", "reasonings": [{"role": "ai", "content": "Node_n01. Needs tables."}]}
+{"processing_id": "PID:0001038", "pmid": "31266306", "reasonings": [{"role": "ai", "content": "Node_n01. Needs tables."}]}

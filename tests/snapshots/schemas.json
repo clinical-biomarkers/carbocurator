@@ -1,0 +1,1896 @@
+{
+ "input": {
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+   "processing_id": {
+    "type": "string"
+   },
+   "pmid": {
+    "type": "string"
+   },
+   "pmcid": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "title": {
+    "type": "string"
+   },
+   "abstract": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "keywords": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "chemical_names": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "chemical_rn": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "chemical_uid": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "mesh_names": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "mesh_uid": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "journal_abbr": {
+    "type": "string"
+   },
+   "article_date": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "Year": {
+       "type": "string"
+      },
+      "Month": {
+       "type": "string"
+      },
+      "Day": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "Year",
+      "Month",
+      "Day"
+     ]
+    }
+   }
+  },
+  "required": [
+   "processing_id",
+   "pmid",
+   "title",
+   "abstract"
+  ]
+ },
+ "ner": {
+  "type": "object",
+  "properties": {
+   "glycans": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "glycan_structure_term": {
+       "type": "string"
+      },
+      "non_structural_descriptor": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "alignment": {
+       "type": "string",
+       "enum": [
+        "whole_structure",
+        "substructure",
+        "core"
+       ]
+      },
+      "aglycon": {
+       "type": "string",
+       "enum": [
+        "R",
+        "Ser/Thr",
+        "Asn",
+        "Cer",
+        "free_glycan",
+        "other"
+       ]
+      },
+      "chemical_structure": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "evidence_sentence_index": {
+       "type": [
+        "integer",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "glycan_structure_term",
+      "alignment",
+      "aglycon"
+     ]
+    }
+   }
+  },
+  "required": [
+   "glycans"
+  ]
+ },
+ "screening": {
+  "type": "object",
+  "properties": {
+   "decision": {
+    "type": "string",
+    "enum": [
+     "RELEVANT",
+     "IRRELEVANT"
+    ]
+   },
+   "reasoning": {
+    "type": "string"
+   },
+   "study_type": {
+    "type": "string",
+    "enum": [
+     "case-control",
+     "cohort",
+     "cross-sectional",
+     "review",
+     "meta-analysis",
+     "editorial",
+     "other"
+    ]
+   },
+   "needs_fulltext": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "decision",
+   "reasoning",
+   "study_type",
+   "needs_fulltext"
+  ]
+ },
+ "validation": {
+  "type": "object",
+  "properties": {
+   "relations": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "original_index": {
+       "type": "integer"
+      },
+      "action": {
+       "type": "string",
+       "enum": [
+        "keep",
+        "fix",
+        "split",
+        "reject"
+       ]
+      },
+      "reason": {
+       "type": "string"
+      },
+      "glycan_normalized": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "specimen_fix": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "split_biomarkers": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "glycan_id": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "glycan_name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "glycan_mapped_name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "disease_id": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "disease_name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "disease_mapped_name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "specimen": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "species_id": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "species_name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "species_mapped_name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "protein_id": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "protein_name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "protein_mapped_name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        }
+       }
+      }
+     },
+     "required": [
+      "original_index",
+      "action",
+      "reason"
+     ]
+    }
+   }
+  },
+  "required": [
+   "relations"
+  ]
+ },
+ "section_filter": {
+  "type": "object",
+  "properties": {
+   "titles": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   }
+  },
+  "required": [
+   "titles"
+  ]
+ },
+ "adjudication": {
+  "type": "object",
+  "properties": {
+   "decisions": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "integer"
+      },
+      "accepted_entry": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "reason": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "id",
+      "accepted_entry"
+     ]
+    }
+   }
+  },
+  "required": [
+   "decisions"
+  ]
+ },
+ "role_id": {
+  "type": "object",
+  "properties": {
+   "roles": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "role": {
+       "type": "string",
+       "enum": [
+        "diagnostic",
+        "susceptibility",
+        "prognostic",
+        "predictive",
+        "response",
+        "safety",
+        "monitoring"
+       ]
+      },
+      "glycans": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "rationale": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "role",
+      "glycans"
+     ]
+    }
+   },
+   "multicomponent": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "roles"
+  ]
+ },
+ "structure:diagnostic": {
+  "type": "object",
+  "properties": {
+   "relations": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "glycan": {
+       "type": "string",
+       "description": "exact glycan term from the entity list"
+      },
+      "disease": {
+       "type": "string",
+       "description": "disease/condition named in the text"
+      },
+      "change": {
+       "type": "string",
+       "enum": [
+        "increased",
+        "decreased",
+        "absent",
+        "novel_presence",
+        "associated"
+       ],
+       "description": "direction of the glycan change"
+      },
+      "specimen": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "tissue/organ/body-fluid/cell/cell-line; full form preferred"
+      },
+      "specimen_annotation": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "disease/state qualifier stripped off the specimen (\"breast tumor\" -> \"tumor\")"
+      },
+      "sample_preparation": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "what was done to the specimen between collection and measurement"
+      },
+      "species": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "human/mouse/etc."
+      },
+      "protein_name": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "carrier protein/enzyme (HGNC symbol or common name)"
+      },
+      "measurement_method": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "instrument or assay that measured the glycan; not a statistical model"
+      },
+      "metrics": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "value": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "raw": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "name"
+        ]
+       }
+      },
+      "evidence_sentence_indexes": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      "is_multicomponent": {
+       "type": "boolean",
+       "description": "part of a multi-biomarker panel/score"
+      },
+      "role_annotations": {
+       "type": "object",
+       "properties": {
+        "target_condition": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "the disease/condition being diagnosed"
+        },
+        "diagnostic_task": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "'presence_absence' or 'subtype_classification'"
+        },
+        "comparison_group": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "what the cases are compared against (controls / other subtype)"
+        },
+        "case_definition_or_reference": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "reference/gold-standard diagnosis used"
+        },
+        "disease_subtype": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "subtype identified, if any"
+        },
+        "disease_stage_or_severity": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "stage/grade/severity context"
+        },
+        "control_type": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "healthy / benign / other-disease control"
+        },
+        "diagnostic_performance": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "sensitivity/specificity/AUC/PPV/NPV as stated"
+        }
+       },
+       "required": [
+        "target_condition",
+        "diagnostic_task",
+        "comparison_group"
+       ]
+      }
+     },
+     "required": [
+      "glycan",
+      "disease",
+      "change",
+      "specimen",
+      "specimen_annotation",
+      "sample_preparation",
+      "species",
+      "protein_name",
+      "measurement_method",
+      "metrics",
+      "is_multicomponent",
+      "evidence_sentence_indexes",
+      "role_annotations"
+     ]
+    }
+   }
+  },
+  "required": [
+   "relations"
+  ]
+ },
+ "structure:susceptibility": {
+  "type": "object",
+  "properties": {
+   "relations": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "glycan": {
+       "type": "string",
+       "description": "exact glycan term from the entity list"
+      },
+      "disease": {
+       "type": "string",
+       "description": "disease/condition named in the text"
+      },
+      "change": {
+       "type": "string",
+       "enum": [
+        "increased",
+        "decreased",
+        "absent",
+        "novel_presence",
+        "associated"
+       ],
+       "description": "direction of the glycan change"
+      },
+      "specimen": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "tissue/organ/body-fluid/cell/cell-line; full form preferred"
+      },
+      "specimen_annotation": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "disease/state qualifier stripped off the specimen (\"breast tumor\" -> \"tumor\")"
+      },
+      "sample_preparation": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "what was done to the specimen between collection and measurement"
+      },
+      "species": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "human/mouse/etc."
+      },
+      "protein_name": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "carrier protein/enzyme (HGNC symbol or common name)"
+      },
+      "measurement_method": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "instrument or assay that measured the glycan; not a statistical model"
+      },
+      "metrics": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "value": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "raw": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "name"
+        ]
+       }
+      },
+      "evidence_sentence_indexes": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      "is_multicomponent": {
+       "type": "boolean",
+       "description": "part of a multi-biomarker panel/score"
+      },
+      "role_annotations": {
+       "type": "object",
+       "properties": {
+        "target_future_condition": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "the incident disease being risk-stratified"
+        },
+        "baseline_disease_absence": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "statement that subjects are disease-free at baseline"
+        },
+        "risk_direction": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "increased vs decreased future risk"
+        },
+        "at_risk_population": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "the disease-free population studied"
+        },
+        "risk_event": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "the incident-disease event definition"
+        },
+        "comparison_group": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "low-risk / reference group"
+        },
+        "risk_time_horizon": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "follow-up window for incident risk"
+        },
+        "exposure_agent": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "exposure the risk marker reflects, if any (e.g. tobacco metabolite)"
+        },
+        "risk_estimate": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "absolute/relative risk as stated"
+        }
+       },
+       "required": [
+        "target_future_condition",
+        "baseline_disease_absence",
+        "risk_direction",
+        "at_risk_population"
+       ]
+      }
+     },
+     "required": [
+      "glycan",
+      "disease",
+      "change",
+      "specimen",
+      "specimen_annotation",
+      "sample_preparation",
+      "species",
+      "protein_name",
+      "measurement_method",
+      "metrics",
+      "is_multicomponent",
+      "evidence_sentence_indexes",
+      "role_annotations"
+     ]
+    }
+   }
+  },
+  "required": [
+   "relations"
+  ]
+ },
+ "structure:prognostic": {
+  "type": "object",
+  "properties": {
+   "relations": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "glycan": {
+       "type": "string",
+       "description": "exact glycan term from the entity list"
+      },
+      "disease": {
+       "type": "string",
+       "description": "disease/condition named in the text"
+      },
+      "change": {
+       "type": "string",
+       "enum": [
+        "increased",
+        "decreased",
+        "absent",
+        "novel_presence",
+        "associated"
+       ],
+       "description": "direction of the glycan change"
+      },
+      "specimen": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "tissue/organ/body-fluid/cell/cell-line; full form preferred"
+      },
+      "specimen_annotation": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "disease/state qualifier stripped off the specimen (\"breast tumor\" -> \"tumor\")"
+      },
+      "sample_preparation": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "what was done to the specimen between collection and measurement"
+      },
+      "species": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "human/mouse/etc."
+      },
+      "protein_name": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "carrier protein/enzyme (HGNC symbol or common name)"
+      },
+      "measurement_method": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "instrument or assay that measured the glycan; not a statistical model"
+      },
+      "metrics": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "value": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "raw": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "name"
+        ]
+       }
+      },
+      "evidence_sentence_indexes": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      "is_multicomponent": {
+       "type": "boolean",
+       "description": "part of a multi-biomarker panel/score"
+      },
+      "role_annotations": {
+       "type": "object",
+       "properties": {
+        "existing_condition": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "the disease the subjects already have"
+        },
+        "baseline_disease_state": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "baseline disease stage/state at the measurement (disease PRESENT at baseline)"
+        },
+        "baseline_timepoint": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "the defined baseline timepoint of measurement"
+        },
+        "future_event_or_transition": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "recurrence / progression / death / new event"
+        },
+        "endpoint_of_interest": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "the clinical endpoint measured"
+        },
+        "event_direction": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "glycan associated with better vs worse outcome"
+        },
+        "follow_up_period": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "length of follow-up"
+        },
+        "disease_stage": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "stage/grade"
+        },
+        "disease_subtype": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "subtype"
+        },
+        "background_treatment": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "standard-of-care/background therapy"
+        },
+        "outcome_metric": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "HR/OR/survival/recurrence/progression metric"
+        },
+        "risk_group_cutoff": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "threshold defining risk strata"
+        }
+       },
+       "required": [
+        "existing_condition",
+        "baseline_disease_state",
+        "baseline_timepoint",
+        "future_event_or_transition",
+        "endpoint_of_interest",
+        "event_direction"
+       ]
+      }
+     },
+     "required": [
+      "glycan",
+      "disease",
+      "change",
+      "specimen",
+      "specimen_annotation",
+      "sample_preparation",
+      "species",
+      "protein_name",
+      "measurement_method",
+      "metrics",
+      "is_multicomponent",
+      "evidence_sentence_indexes",
+      "role_annotations"
+     ]
+    }
+   }
+  },
+  "required": [
+   "relations"
+  ]
+ },
+ "structure:predictive": {
+  "type": "object",
+  "properties": {
+   "relations": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "glycan": {
+       "type": "string",
+       "description": "exact glycan term from the entity list"
+      },
+      "disease": {
+       "type": "string",
+       "description": "disease/condition named in the text"
+      },
+      "change": {
+       "type": "string",
+       "enum": [
+        "increased",
+        "decreased",
+        "absent",
+        "novel_presence",
+        "associated"
+       ],
+       "description": "direction of the glycan change"
+      },
+      "specimen": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "tissue/organ/body-fluid/cell/cell-line; full form preferred"
+      },
+      "specimen_annotation": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "disease/state qualifier stripped off the specimen (\"breast tumor\" -> \"tumor\")"
+      },
+      "sample_preparation": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "what was done to the specimen between collection and measurement"
+      },
+      "species": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "human/mouse/etc."
+      },
+      "protein_name": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "carrier protein/enzyme (HGNC symbol or common name)"
+      },
+      "measurement_method": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "instrument or assay that measured the glycan; not a statistical model"
+      },
+      "metrics": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "value": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "raw": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "name"
+        ]
+       }
+      },
+      "evidence_sentence_indexes": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      "is_multicomponent": {
+       "type": "boolean",
+       "description": "part of a multi-biomarker panel/score"
+      },
+      "role_annotations": {
+       "type": "object",
+       "properties": {
+        "medical_product_or_exposure_agent": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "the product/therapy/agent"
+        },
+        "effect_type": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "'favorable' or 'unfavorable' differential effect"
+        },
+        "effect_endpoint": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "the outcome the effect is measured on"
+        },
+        "biomarker_defined_group": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "the biomarker-positive group"
+        },
+        "comparator_biomarker_group": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "the biomarker-negative/other group"
+        },
+        "treated_or_exposed_group": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "the treated/exposed subject group"
+        },
+        "interaction_claim": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "explicit biomarker×treatment interaction (vs a mere prognostic association under treatment)"
+        },
+        "control_or_alternative_intervention": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "treatment vs control / alternative arm (when available)"
+        },
+        "target_condition": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "disease/prevention context"
+        },
+        "dose": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "dose/exposure level"
+        },
+        "companion_diagnostic_flag": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "used as a companion diagnostic"
+        },
+        "biomarker_cutoff": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "threshold defining biomarker positivity"
+        }
+       },
+       "required": [
+        "medical_product_or_exposure_agent",
+        "effect_type",
+        "effect_endpoint",
+        "biomarker_defined_group",
+        "comparator_biomarker_group",
+        "treated_or_exposed_group",
+        "interaction_claim"
+       ]
+      }
+     },
+     "required": [
+      "glycan",
+      "disease",
+      "change",
+      "specimen",
+      "specimen_annotation",
+      "sample_preparation",
+      "species",
+      "protein_name",
+      "measurement_method",
+      "metrics",
+      "is_multicomponent",
+      "evidence_sentence_indexes",
+      "role_annotations"
+     ]
+    }
+   }
+  },
+  "required": [
+   "relations"
+  ]
+ },
+ "structure:response": {
+  "type": "object",
+  "properties": {
+   "relations": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "glycan": {
+       "type": "string",
+       "description": "exact glycan term from the entity list"
+      },
+      "disease": {
+       "type": "string",
+       "description": "disease/condition named in the text"
+      },
+      "change": {
+       "type": "string",
+       "enum": [
+        "increased",
+        "decreased",
+        "absent",
+        "novel_presence",
+        "associated"
+       ],
+       "description": "direction of the glycan change"
+      },
+      "specimen": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "tissue/organ/body-fluid/cell/cell-line; full form preferred"
+      },
+      "specimen_annotation": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "disease/state qualifier stripped off the specimen (\"breast tumor\" -> \"tumor\")"
+      },
+      "sample_preparation": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "what was done to the specimen between collection and measurement"
+      },
+      "species": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "human/mouse/etc."
+      },
+      "protein_name": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "carrier protein/enzyme (HGNC symbol or common name)"
+      },
+      "measurement_method": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "instrument or assay that measured the glycan; not a statistical model"
+      },
+      "metrics": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "value": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "raw": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "name"
+        ]
+       }
+      },
+      "evidence_sentence_indexes": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      "is_multicomponent": {
+       "type": "boolean",
+       "description": "part of a multi-biomarker panel/score"
+      },
+      "role_annotations": {
+       "type": "object",
+       "properties": {
+        "medical_product_or_exposure_agent": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "the product/therapy/agent"
+        },
+        "exposure_status": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "that the glycan is measured after exposure"
+        },
+        "response_measurement": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "what biological response is measured"
+        },
+        "response_direction_or_magnitude": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "direction/magnitude of change after exposure"
+        },
+        "timing_after_exposure": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "timepoint relative to exposure"
+        },
+        "baseline_measurement": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "pre-exposure baseline"
+        },
+        "dose": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "dose/exposure level"
+        },
+        "target_engagement": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "target-engagement/mechanistic pathway"
+        },
+        "surrogate_endpoint_flag": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "used as a surrogate endpoint"
+        },
+        "surrogate_validation_level": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "candidate / reasonably_likely / validated"
+        },
+        "clinical_outcome_link": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "link to a clinical outcome, if claimed"
+        }
+       },
+       "required": [
+        "medical_product_or_exposure_agent",
+        "exposure_status",
+        "response_measurement",
+        "response_direction_or_magnitude"
+       ]
+      }
+     },
+     "required": [
+      "glycan",
+      "disease",
+      "change",
+      "specimen",
+      "specimen_annotation",
+      "sample_preparation",
+      "species",
+      "protein_name",
+      "measurement_method",
+      "metrics",
+      "is_multicomponent",
+      "evidence_sentence_indexes",
+      "role_annotations"
+     ]
+    }
+   }
+  },
+  "required": [
+   "relations"
+  ]
+ },
+ "structure:safety": {
+  "type": "object",
+  "properties": {
+   "relations": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "glycan": {
+       "type": "string",
+       "description": "exact glycan term from the entity list"
+      },
+      "disease": {
+       "type": "string",
+       "description": "disease/condition named in the text"
+      },
+      "change": {
+       "type": "string",
+       "enum": [
+        "increased",
+        "decreased",
+        "absent",
+        "novel_presence",
+        "associated"
+       ],
+       "description": "direction of the glycan change"
+      },
+      "specimen": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "tissue/organ/body-fluid/cell/cell-line; full form preferred"
+      },
+      "specimen_annotation": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "disease/state qualifier stripped off the specimen (\"breast tumor\" -> \"tumor\")"
+      },
+      "sample_preparation": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "what was done to the specimen between collection and measurement"
+      },
+      "species": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "human/mouse/etc."
+      },
+      "protein_name": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "carrier protein/enzyme (HGNC symbol or common name)"
+      },
+      "measurement_method": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "instrument or assay that measured the glycan; not a statistical model"
+      },
+      "metrics": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "value": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "raw": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "name"
+        ]
+       }
+      },
+      "evidence_sentence_indexes": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      "is_multicomponent": {
+       "type": "boolean",
+       "description": "part of a multi-biomarker panel/score"
+      },
+      "role_annotations": {
+       "type": "object",
+       "properties": {
+        "medical_product_or_exposure_agent": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "the product/therapy/agent"
+        },
+        "toxicity_concept": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "the toxicity/adverse effect"
+        },
+        "toxicity_status": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "'likelihood' | 'presence' | 'extent'"
+        },
+        "timing_relative_to_exposure": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "before vs after exposure"
+        },
+        "harm_direction": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "direction of harm"
+        },
+        "organ_system": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "affected organ system"
+        },
+        "toxicity_severity": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "severity/grade"
+        },
+        "dose": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "dose/exposure level"
+        },
+        "action_threshold": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "threshold triggering action"
+        },
+        "clinical_action": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "dose adjustment / interruption / contraindication"
+        }
+       },
+       "required": [
+        "medical_product_or_exposure_agent",
+        "toxicity_concept",
+        "toxicity_status",
+        "timing_relative_to_exposure"
+       ]
+      }
+     },
+     "required": [
+      "glycan",
+      "disease",
+      "change",
+      "specimen",
+      "specimen_annotation",
+      "sample_preparation",
+      "species",
+      "protein_name",
+      "measurement_method",
+      "metrics",
+      "is_multicomponent",
+      "evidence_sentence_indexes",
+      "role_annotations"
+     ]
+    }
+   }
+  },
+  "required": [
+   "relations"
+  ]
+ },
+ "structure:monitoring": {
+  "type": "object",
+  "properties": {
+   "relations": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "glycan": {
+       "type": "string",
+       "description": "exact glycan term from the entity list"
+      },
+      "disease": {
+       "type": "string",
+       "description": "disease/condition named in the text"
+      },
+      "change": {
+       "type": "string",
+       "enum": [
+        "increased",
+        "decreased",
+        "absent",
+        "novel_presence",
+        "associated"
+       ],
+       "description": "direction of the glycan change"
+      },
+      "specimen": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "tissue/organ/body-fluid/cell/cell-line; full form preferred"
+      },
+      "specimen_annotation": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "disease/state qualifier stripped off the specimen (\"breast tumor\" -> \"tumor\")"
+      },
+      "sample_preparation": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "what was done to the specimen between collection and measurement"
+      },
+      "species": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "human/mouse/etc."
+      },
+      "protein_name": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "carrier protein/enzyme (HGNC symbol or common name)"
+      },
+      "measurement_method": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "instrument or assay that measured the glycan; not a statistical model"
+      },
+      "metrics": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "value": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "raw": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "name"
+        ]
+       }
+      },
+      "evidence_sentence_indexes": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      "is_multicomponent": {
+       "type": "boolean",
+       "description": "part of a multi-biomarker panel/score"
+      },
+      "role_annotations": {
+       "type": "object",
+       "properties": {
+        "repeated_measurement": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "statement of serial/repeated measurement"
+        },
+        "monitored_entity": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "disease status / progression / response / toxicity being tracked"
+        },
+        "change_direction": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "direction of change over time"
+        },
+        "timepoints": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "the timepoints/schedule"
+        },
+        "baseline_value": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "baseline/prior value"
+        },
+        "change_magnitude_or_rate": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "magnitude or rate of change"
+        },
+        "monitoring_interval": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "interval between measurements"
+        },
+        "medical_product_or_exposure_agent": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "product/exposure being monitored, if any"
+        },
+        "action_threshold": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "threshold triggering a clinical action"
+        }
+       },
+       "required": [
+        "repeated_measurement",
+        "monitored_entity",
+        "change_direction"
+       ]
+      }
+     },
+     "required": [
+      "glycan",
+      "disease",
+      "change",
+      "specimen",
+      "specimen_annotation",
+      "sample_preparation",
+      "species",
+      "protein_name",
+      "measurement_method",
+      "metrics",
+      "is_multicomponent",
+      "evidence_sentence_indexes",
+      "role_annotations"
+     ]
+    }
+   }
+  },
+  "required": [
+   "relations"
+  ]
+ }
+}
