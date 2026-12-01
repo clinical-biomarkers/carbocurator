@@ -12,7 +12,6 @@ Decision = Literal["RELEVANT", "IRRELEVANT"]
 StudyType = Literal["case-control", "cohort", "cross-sectional", "intervention", "review", "meta-analysis", "editorial", "other"]
 Direction = Literal["increased", "decreased", "absent", "novel_presence", "associated"]
 TextMode = Literal["abstract", "fulltext", "chunked"]
-StrengthLabel = Literal["weak", "moderate", "strong"]
 
 # Records
 class IDs(TypedDict, total=False):
@@ -35,7 +34,6 @@ class Flags(TypedDict, total=False):
 
 class Provenance(TypedDict, total=False):
     ingest_hash: str
-    source_line_no: Optional[int]
     article_index: Optional[int]
 
 class ScreeningFlags(TypedDict, total=False):
@@ -47,22 +45,6 @@ class Screening(TypedDict, total=False):
     study_type: StudyType
     flags: ScreeningFlags
     confidence: float  # deterministic feature score in [0,1]
-
-class Section(TypedDict, total=False):
-    id: str                 # e.g., "RESULTS.2"
-    title: Optional[str]
-    text: str               # concatenated sentences
-    path: List[str]         # hierarchy, e.g., ["RESULTS", "Subsection"]
-
-class Corpus(TypedDict, total=False):
-    Title: Optional[str]
-    Abstract: Optional[Dict[str, Any]]
-    Introduction: Optional[Dict[str, Any]]
-    Methods: Optional[Dict[str, Any]]
-    Results: Optional[Dict[str, Any]]
-    Discussion: Optional[Dict[str, Any]]
-    SupplementaryInformation: Optional[Dict[str, Any]]
-    License: Optional[str]
 
 class SentenceIndexed(TypedDict, total=False):
     section_id: str         # matches Section.id
@@ -84,19 +66,12 @@ class Locator(TypedDict, total=False):
     global_index: int
     locator_key: str
 
-class Span(TypedDict, total=False):
-    section_id: str
-    sentence_index: int
-    start: int
-    end: int
-
 class Entity(TypedDict, total=False):
     glycan_structure_term: str                  # the matched glycan structure text
     non_structural_descriptor: Optional[str]    # e.g., 'large', 'WA-binding', 'Fc-specific'
     alignment: Literal["whole_structure", "substructure", "core"]
     aglycon: Literal["R", "Ser/Thr", "Asn", "Cer", "free_glycan", "other"]
     chemical_structure: Optional[str]           # IUPAC-like sequence if explicitly provided
-    spans: List[Span]                           # locator references
     evidence_sentence: Optional[str]            # the actual sentence text where this glycan was first mentioned
 
 
@@ -131,7 +106,6 @@ class RelationCandidate(TypedDict, total=False):
 class Candidates(TypedDict, total=False):
     entities: List[Entity]
     relations: List[RelationCandidate]
-    red_flags: List[str]  # any heuristic concerns
 
 class SpecimenMapping(TypedDict, total=False):
     category: Optional[Literal["tissue", "cell_line", "fluid", "other"]]
@@ -169,39 +143,10 @@ class MappedRelation(TypedDict, total=False):
     measurement_method: List[str]                # instrument/assay used, not the statistical model
     notes: Optional[str]                         # mapping conflict notes
 
-class ValidatedRelation(TypedDict, total=False):
-    relation: MappedRelation
-    valid: bool
-    issues: List[str]
-
-class CleanedRelation(TypedDict, total=False):
-    relation: MappedRelation    # de-duplicated & normalized
-    cluster_id: str             # intra-article dedup group
-
-class EvidenceRecord(TypedDict, total=False):
-    locator: SentenceIndexed
-    sentence_index: int
-    sentence_preview: Optional[str]  # optional (OA or short quote policy)
-    score: float                     # 0–1 numeric
-    label: StrengthLabel             # weak/moderate/strong
-
 class LLMLog(TypedDict, total=False):
     node: str
     tool_calls: Optional[List[Dict[str, Any]]]
     metadata: Optional[Dict[str, Any]]
-
-class ScoredRelation(TypedDict, total=False):
-    relation: MappedRelation
-    evidence: List[EvidenceRecord]
-    aggregate_score: float
-    label: StrengthLabel
-
-class Outputs(TypedDict, total=False):
-    curations_path: Optional[str]   # JSONL output path
-    approvals_path: Optional[str]
-    runlog_path: Optional[str]
-    violations_path: Optional[str]
-
 
 # State collections
 class Tags(TypedDict, total=False):
@@ -237,16 +182,14 @@ class AgentState(TypedDict, total=False):
 
     # Ontology-mapped / validated / cleaned
     mapped: Annotated[Dict[str, List[MappedRelation]], operator.or_]      # {"relations": [...]}
-    validated: Annotated[Dict[str, List[ValidatedRelation]], operator.or_]# {"relations": [...]}
-    cleaned: Annotated[Dict[str, List[CleanedRelation]], operator.or_]    # {"relations": [...]}
+    validated: Annotated[Dict[str, List[MappedRelation]], operator.or_]   # {"relations": [...]}
+    cleaned: Annotated[Dict[str, List[MappedRelation]], operator.or_]     # {"relations": [...]}
 
-    # Evidence, scoring, violations, approvals
-    evidence: Annotated[List[EvidenceRecord], operator.add]
-    scored: Annotated[Dict[str, List[ScoredRelation]], operator.or_]      # {"relations": [...]}
+    # Violations (validator rejections, missing evidence)
     violations: Annotated[List[Dict[str, Any]], operator.add]
 
-    # Outputs
-    outputs: Annotated[Outputs, operator.or_]
+    # Outputs (paths written by N08; not exported)
+    outputs: Annotated[Dict[str, Any], operator.or_]
 
     # LangGraph messages
     messages: Annotated[Sequence[AnyMessage], add_messages]
@@ -258,9 +201,6 @@ class AgentState(TypedDict, total=False):
     # Which ontology lookup tier answered each resolve, per entity type, e.g.
     # {"glycan": {"exact": 4, "semantic": 1}, "disease": {"alias": 2}}
     ontology_match_stats: Annotated[Dict[str, Dict[str, int]], operator.or_]
-
-    # Internal loop/retry counter for N06 bounded loop
-    loop_step: Annotated[int, operator.add]
 
 
 # Helpers: minimal factory defaults
@@ -278,7 +218,7 @@ def empty_state() -> AgentState:
             text_mode="abstract",
             fulltext_license=None,
         ),
-        provenance=Provenance(ingest_hash="", source_line_no=None, article_index=None),
+        provenance=Provenance(ingest_hash="", article_index=None),
         tags=Tags(lexicon_hits={}),
         screening=Screening(
             decision="IRRELEVANT",
@@ -289,23 +229,15 @@ def empty_state() -> AgentState:
         ),
         corpus_indexed={},                         # id -> Locator
         summarized_sections={},
-        candidates=Candidates(entities=[], relations=[], red_flags=[]),
+        candidates=Candidates(entities=[], relations=[]),
         mapped={"relations": []},
         validated={"relations": []},
         cleaned={"relations": []},
-        evidence=[],
-        scored={"relations": []},
         violations=[],
-        outputs=Outputs(
-            curations_path=None,
-            approvals_path=None,
-            runlog_path=None,
-            violations_path=None,
-        ),
+        outputs={},
         messages=[SystemMessage(content="You are a biomedical text mining agent.")],
         reasonings=[],
         llm_logs=[],
-        loop_step=0,
     )
 
 

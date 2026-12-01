@@ -46,6 +46,7 @@ delete and rebuild it).
 |---|---|---|
 | 0 | Added golden harness, scripted fixtures + baseline outputs, prompt/role/schema snapshots, these notes | safety net before any change; no pipeline code touched |
 | 1 | Deleted unused functions, stubs and imports (see Deletions, rows marked 1) | 0 callers each; golden + snapshots unchanged |
+| 2 | Deleted unreachable branches and unused state types/keys (rows marked 2) | golden + snapshots unchanged |
 
 ## Deletions
 | commit | item | evidence |
@@ -63,3 +64,9 @@ delete and rebuild it).
 | 1 | commented-out `__main__` example at the end of utils.py | dead string literal |
 | 1 | unused imports (graph `Sequence`, `build_sections_dict`, `resolve_evidence_locators`; ontology `json`; prompts `ROLE_SPECS`; states `field`, `Tuple`, `BaseMessage`, `HumanMessage`; local `start_char` in `count_chars_per_section`) | pyflakes |
 | 1 | `f` prefix on 3 strings without placeholders (graph.py) | pyflakes; text unchanged |
+| 2 | N06 RETRY edge, `cond_after_validate`, `schema_status`, `loop_step` | `schema_status` was hard-coded "valid" and is not an AgentState key, so RETRY could never fire; `loop_step` was read only by that router. N06 now has a plain edge to N08 |
+| 2 | N03 `isinstance(filt_json, list)` and NER list-wrapping "Patch"; N06 `isinstance(validation_json, dict)` raise; `isinstance(sum_json, dict)` guard | `_extract_json` raises unless the top level is a dict and `invoke_and_parse` returns `{}` otherwise, so the parsed output is always a dict |
+| 2 | N06 `except json.JSONDecodeError` clause | nothing inside the try parses JSON; the broad `except Exception` (still reachable) is kept |
+| 2 | N03a entity `"spans": []  # DEV` | never read or exported (N08 exports named entity keys only) |
+| 2 | N02 second `flags["fulltext_license"] = ...` | same value already written two statements earlier |
+| 2 | states: `Section`, `Corpus`, `Span`, `ValidatedRelation`, `CleanedRelation`, `EvidenceRecord`, `ScoredRelation`, `StrengthLabel`, `Outputs`; state keys `evidence`, `scored`, `loop_step`, `candidates.red_flags`, `provenance.source_line_no` | referenced only inside states.py; never written by a node nor exported. `flags` defaults (incl. `discard`) kept: flags is exported verbatim |

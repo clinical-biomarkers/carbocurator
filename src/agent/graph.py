@@ -246,7 +246,6 @@ def node_n02_retrieval(state: AgentState) -> AgentState:
         # at 35% versus 45% for articles correctly handled as abstract-only.
         if not _has_article_body(section_lengths):
             _print_msg("INFO", f"PMC{pmcid} has no article body (abstract-only record); using abstract mode")
-            flags["fulltext_license"] = corpus_raw.get("License")
             return {"flags": flags}
 
         flags["can_use_fulltext"] = True
@@ -286,9 +285,7 @@ def node_n03_fulltext_ner(state: AgentState) -> AgentState:
     filt_resp, filt_messages, filt_reasonings, filt_json, filt_log = invoke_and_parse(filt_sm, filt_hm, nano_model, node_id="n03_section_filter")
     llm_logs: List[Dict[str, Any]] = [filt_log]
 
-    if isinstance(filt_json, list):
-        selected_titles = [str(t) for t in filt_json]
-    elif isinstance(filt_json, dict) and isinstance(filt_json.get("titles"), list):
+    if isinstance(filt_json.get("titles"), list):
         selected_titles = [str(t) for t in filt_json.get("titles", [])]
     else:
         filt_messages.append(AIMessage(content="ERROR: Unexpected nano filter output format."))
@@ -321,7 +318,7 @@ def node_n03_fulltext_ner(state: AgentState) -> AgentState:
             mini_resp, sum_messages, sum_reasonings, sum_json, sum_log = invoke_and_parse(sum_sm, sum_hm, mini_model, node_id="n03_section_summarizer")
             llm_logs.append(sum_log)
 
-            if isinstance(sum_json, dict) and isinstance(sum_json.get("summarized_sections"), dict):
+            if isinstance(sum_json.get("summarized_sections"), dict):
                 summarized_sections = {str(k): str(v) for k, v in sum_json["summarized_sections"].items()}
             else:
                 sum_messages.append(AIMessage(content="ERROR: Unexpected mini summarizer output format."))
@@ -346,11 +343,6 @@ def node_n03_fulltext_ner(state: AgentState) -> AgentState:
     entities: List[Dict[str, Any]] = []
     ner_resp, ner_messages, ner_reasonings, ner_json, ner_log = invoke_and_parse(ner_sm, ner_hm, ner_model, node_id="n03_ner")
     llm_logs.append(ner_log)
-    
-    # Patch: handle missing 'glycans' field and list only
-    if isinstance(ner_json, list):
-        ner_json = {"glycans": ner_json}
-        ner_messages.append(AIMessage(content="WARNING: NER output was a list; wrapped into {'glycans': [...] }"))
     
     glycans_list = ner_json.get("glycans", "ERROR")
     if glycans_list == "ERROR":
@@ -461,7 +453,6 @@ def node_n03a_abstract_ner(state: AgentState) -> AgentState:
             "alignment": g.get("alignment", "whole_structure"),
             "aglycon": g.get("aglycon", "other"),
             "chemical_structure": g.get("chemical_structure", None),
-            "spans": [], # DEV
             "evidence_sentence": evidence_sentence,
         }
         if ent["glycan_structure_term"]:
@@ -1060,8 +1051,6 @@ def node_n06_validate_refine(state: AgentState) -> AgentState:
             "validated": {"relations": []},
             "cleaned": {"relations": []},
             "violations": [],
-            "loop_step": 0,
-            "schema_status": "valid",
         }
     
     # Process each relation
@@ -1134,9 +1123,6 @@ def node_n06_validate_refine(state: AgentState) -> AgentState:
         new_reasonings.extend(parse_reasonings)
 
         try:
-            if not isinstance(validation_json, dict):
-                raise ValueError("Validator returned non-dict payload")
-
             validated_rels = validation_json.get("relations", [])
             
             if not validated_rels:
@@ -1207,10 +1193,6 @@ def node_n06_validate_refine(state: AgentState) -> AgentState:
                 # Keep as is
                 refined_relations.append(rel)
         
-        except json.JSONDecodeError as e:
-            print(f"[N06] JSON parse error for relation {idx}: {e}")
-            new_messages.append(AIMessage(content=f"Node_n06_rel_{idx}. ERROR: JSON parse failure {e}"))
-            refined_relations.append(rel)
         except Exception as e:
             print(f"[N06] Validation error for relation {idx}: {e}")
             new_messages.append(AIMessage(content=f"Node_n06_rel_{idx}. ERROR: {e}"))
@@ -1224,17 +1206,12 @@ def node_n06_validate_refine(state: AgentState) -> AgentState:
         if not r.get("evidence_locators"):
             new_violations.append({"relation_id": i, "code": "MISSING_EVIDENCE", "details": r})
     
-    loop_step = int(state.get("loop_step", 0))
-    schema_status = "valid"
-    
     _print_msg("INFO", f"Validated {len(mapped)} / Refined {len(refined_relations)} / Final {len(deduped)}")
     
     node_output = {
         "validated": {"relations": refined_relations},  # Before dedup, with validation details
         "cleaned": {"relations": deduped},  # After dedup, ready for scoring
         "violations": new_violations,
-        "loop_step": loop_step + 1,
-        "schema_status": schema_status,
     }
     if new_messages:
         node_output["messages"] = new_messages
@@ -1595,14 +1572,6 @@ def cond_after_re(state: AgentState) -> str:
     rels = state.get("candidates", {}).get("relations", [])
     return "HAVE" if _relations_found(rels) else "NONE"
 
-def cond_after_validate(state: AgentState) -> str:
-    status = state.get("schema_status", "valid")
-    loop_step = int(state.get("loop_step", 0))
-    # one bounded retry if invalid
-    if status != "valid" and loop_step <= 1:
-        return "RETRY"
-    return "CONTINUE"
-
 # -----------------------------------------------------------------------------
 # Build Graph
 # -----------------------------------------------------------------------------
@@ -1665,14 +1634,7 @@ graph.add_conditional_edges(
 
 graph.add_edge("N05_OntologyMapper", "N06_ValidateRefine")
 
-graph.add_conditional_edges(
-    "N06_ValidateRefine",
-    cond_after_validate,
-    {
-        "RETRY": "N06_ValidateRefine",
-        "CONTINUE": "N08_Exporter",
-    },
-)
+graph.add_edge("N06_ValidateRefine", "N08_Exporter")
 
 graph.add_edge("N08_Exporter", END)
 
