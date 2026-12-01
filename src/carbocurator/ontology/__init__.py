@@ -25,8 +25,8 @@ from langchain_chroma import Chroma
 from dotenv import load_dotenv
 
 from carbocurator.adapters.chroma import build_ollama_embeddings
-from carbocurator.utils import normalize_lookup_key
-from carbocurator.aliases import (
+from carbocurator.text.normalize import normalize_lookup_key
+from carbocurator.ontology.aliases import (
     DISEASE_ALIASES as _DISEASE_ALIASES_RAW,
     SPECIES_ALIASES as _SPECIES_ALIASES_RAW,
     SPECIMEN_ALIASES as _SPECIMEN_ALIASES_RAW,
@@ -68,7 +68,7 @@ _EMBED_BATCH = 256
 # Resources
 # ---------------------------------------------------------------------------
 
-WORKSPACE_DIR = Path(__file__).parents[2] / "data" / "workspace"
+WORKSPACE_DIR = Path(__file__).resolve().parents[3] / "data" / "workspace"
 
 _RESOURCES = {
     "bgsl": {

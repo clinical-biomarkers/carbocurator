@@ -10,7 +10,9 @@ import json
 import jsonschema
 import pytest
 
-from carbocurator import roles, schemas, ontology, utils
+from carbocurator import roles, schemas, ontology
+from carbocurator.text import normalize as utils_norm
+from carbocurator.nodes import validation as utils_val
 
 
 # --------------------------------------------------------------------------- roles / schemas
@@ -110,7 +112,7 @@ def test_bgsl_field_reads_by_name_not_position():
 
 def test_normalize_parsed_strings_fixes_smart_quotes_in_values():
     obj = {"reason": "the glycan “increased” in patients’ serum", "n": 5, "ok": True}
-    out = utils.normalize_parsed_strings(obj)
+    out = utils_norm.normalize_parsed_strings(obj)
     assert out["reason"] == 'the glycan "increased" in patients\' serum'
     assert out["n"] == 5 and out["ok"] is True  # non-strings untouched
 
@@ -121,12 +123,12 @@ def test_normalization_must_run_after_parse_not_before():
     # envelope is what broke json.loads previously. Post-parse normalization is always safe.
     raw = json.dumps({"note": "shows “association”"}, ensure_ascii=False)
     parsed = json.loads(raw)  # parses fine because the smart quotes are inside a JSON string
-    out = utils.normalize_parsed_strings(parsed)
+    out = utils_norm.normalize_parsed_strings(parsed)
     assert out["note"] == 'shows "association"'
 
 
 def test_normalize_collapses_whitespace_and_zero_width():
-    out = utils.normalize_parsed_strings({"x": "a​ b\n\n c"})
+    out = utils_norm.normalize_parsed_strings({"x": "a​ b\n\n c"})
     assert out["x"] == "a b c"
 
 
@@ -199,7 +201,7 @@ def test_dedup_unions_roles_and_annotations():
          "biomarker_role": ["diagnostic"], "role_annotations": {"diagnostic": {"x": 1}}}
     b = {**a, "biomarker_role": ["monitoring"], "role_annotations": {"monitoring": {"y": 2}},
          "is_multicomponent": True}
-    out = utils._dedup_relations([a, b])
+    out = utils_val._dedup_relations([a, b])
     assert len(out) == 1
     assert sorted(out[0]["biomarker_role"]) == ["diagnostic", "monitoring"]
     assert sorted(out[0]["role_annotations"]) == ["diagnostic", "monitoring"]
@@ -303,8 +305,8 @@ def test_dedup_keeps_tumour_and_normal_tissue_apart():
             "species_id": "9606", "biomarker_role": ["diagnostic"], "role_annotations": {}}
     tumour = {**base, "specimen": {"mapped_id": "UBERON:0000310", "annotation": "tumor"}}
     normal = {**base, "specimen": {"mapped_id": "UBERON:0000310", "annotation": None}}
-    assert len(utils._dedup_relations([tumour, normal])) == 2
-    assert len(utils._dedup_relations([tumour, dict(tumour)])) == 1
+    assert len(utils_val._dedup_relations([tumour, normal])) == 2
+    assert len(utils_val._dedup_relations([tumour, dict(tumour)])) == 1
 
 
 def test_absorb_fills_blanks_and_unions_lists_without_overwriting(graph_mod):
@@ -330,25 +332,25 @@ def test_absorb_fills_blanks_and_unions_lists_without_overwriting(graph_mod):
 def test_typographic_hyphens_fold_to_ascii():
     for variant in ("branched N\u2010glycan", "branched N\u2011glycan", "branched N\u2012glycan",
                     "branched N\u2013glycan", "branched N\u2014glycan", "branched N\u2212glycan"):
-        assert utils._normalize_str(variant) == "branched N-glycan", repr(variant)
+        assert utils_norm._normalize_str(variant) == "branched N-glycan", repr(variant)
 
 
 def test_soft_hyphen_is_deleted_not_folded():
     # U+00AD is an invisible line-break hint, so it must vanish rather than become "-".
     # Observed in the wild, and it silently lost the relation at N04.
-    assert utils._normalize_str("trig\u00adalactosylated N-glycan") == "trigalactosylated N-glycan"
+    assert utils_norm._normalize_str("trig\u00adalactosylated N-glycan") == "trigalactosylated N-glycan"
     for zw in ("\u200b", "\u200c", "\u200d", "\ufeff"):
-        assert utils._normalize_str(f"Lewis{zw} x") == "Lewis x"
+        assert utils_norm._normalize_str(f"Lewis{zw} x") == "Lewis x"
 
 
 def test_contaminated_glycan_still_matches_its_ner_surface():
     # The N04 admission filter keys on this; a mismatch drops the whole relation.
-    entity_norm = {utils.normalize_lookup_key("trigalactosylated N-glycan"): "x"}
-    assert utils.normalize_lookup_key("trig\u00adalactosylated N-glycan") in entity_norm
+    entity_norm = {utils_norm.normalize_lookup_key("trigalactosylated N-glycan"): "x"}
+    assert utils_norm.normalize_lookup_key("trig\u00adalactosylated N-glycan") in entity_norm
     # hyphens fold to spaces in a lookup key (orthography only — exported values keep the hyphen)
-    assert utils.normalize_lookup_key("Branched N\u2011Glycan") == "branched n glycan"
-    assert utils.normalize_lookup_key("branched N-glycan") == "branched n glycan"
-    assert utils._normalize_str("branched N\u2011glycan") == "branched N-glycan"
+    assert utils_norm.normalize_lookup_key("Branched N\u2011Glycan") == "branched n glycan"
+    assert utils_norm.normalize_lookup_key("branched N-glycan") == "branched n glycan"
+    assert utils_norm._normalize_str("branched N\u2011glycan") == "branched N-glycan"
 
 
 def test_exact_dicts_are_keyed_the_same_way_queries_are():
@@ -356,8 +358,8 @@ def test_exact_dicts_are_keyed_the_same_way_queries_are():
     # differently from the query would make those permanently unreachable by exact match.
     line = "term: keratan sulfate\u2013related glycan antigens | bgsl_id: bGSL:1"
     d = ontology._build_exact_dict("bgsl", [line])
-    assert utils.normalize_lookup_key("keratan sulfate-related glycan antigens") in d
-    assert utils.normalize_lookup_key("keratan sulfate\u2013related glycan antigens") in d
+    assert utils_norm.normalize_lookup_key("keratan sulfate-related glycan antigens") in d
+    assert utils_norm.normalize_lookup_key("keratan sulfate\u2013related glycan antigens") in d
 
 
 # ------------------------------------------------------ API result verification (no fuzzy match)
@@ -414,13 +416,13 @@ def test_bgsl_synonym_of_an_entity_is_admitted_not_dropped():
 
 
 def test_greek_and_accent_folding_in_lookup_keys():
-    K = utils.normalize_lookup_key
+    K = utils_norm.normalize_lookup_key
     assert K("\u03b1-1-antitrypsin") == K("alpha-1-antitrypsin")
     assert K("haptoglobin-\u03b2 chain") == K("haptoglobin-beta chain")
     assert K("Sj\u00f6gren") == K("Sjogren")
     assert K("H\u2082O") == K("H2O")
     # exported values must NOT be rewritten — only the key folds
-    assert utils._normalize_str("\u03b1-1-antitrypsin") == "\u03b1-1-antitrypsin"
+    assert utils_norm._normalize_str("\u03b1-1-antitrypsin") == "\u03b1-1-antitrypsin"
 
 
 def test_alias_tables_are_rekeyed_so_hyphenated_entries_are_reachable():
@@ -429,9 +431,9 @@ def test_alias_tables_are_rekeyed_so_hyphenated_entries_are_reachable():
     for table in (ontology.DISEASE_ALIASES, ontology.SPECIMEN_ALIASES,
                   ontology.SPECIES_ALIASES, ontology.PROTEIN_ALIASES):
         for k in table:
-            assert k == utils.normalize_lookup_key(k), k
-    assert utils.normalize_lookup_key("COVID-19") in ontology.DISEASE_ALIASES
-    assert utils.normalize_lookup_key("\u03b1-1-acid glycoprotein") in ontology.PROTEIN_ALIASES
+            assert k == utils_norm.normalize_lookup_key(k), k
+    assert utils_norm.normalize_lookup_key("COVID-19") in ontology.DISEASE_ALIASES
+    assert utils_norm.normalize_lookup_key("\u03b1-1-acid glycoprotein") in ontology.PROTEIN_ALIASES
 
 
 def test_protein_resolution_returns_a_typed_ontology():

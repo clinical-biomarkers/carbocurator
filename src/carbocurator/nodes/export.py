@@ -5,9 +5,9 @@ from pathlib import Path
 import json
 
 
-from carbocurator.states import AgentState
+from carbocurator.state import AgentState
 from carbocurator.roles import ROLE_LIST
-from carbocurator.utils import _print_msg
+from carbocurator.console import _print_msg
 from carbocurator.config import curation_dir
 
 

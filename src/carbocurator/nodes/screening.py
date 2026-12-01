@@ -1,12 +1,74 @@
 """N01 — abstract screener: deterministic lexicon score + one LLM relevance call."""
+from __future__ import annotations
 
+import re
+from typing import Dict
 
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 
-from carbocurator.states import AgentState
+from carbocurator.state import AgentState
 from carbocurator.prompts import SCREENING_SYS_PROMPT
-from carbocurator.utils import _print_msg, invoke_and_parse, feature_scorer
+from carbocurator.console import _print_msg
+from carbocurator.nodes._call import invoke_and_parse
 from carbocurator.models import screening_model
+
+
+def feature_scorer(title: str, abstract: str, metadata: dict) -> Dict[str, any]:
+    
+    JOURNALS_EXCL = ["MAbs", "Bioeng Transl Med", "J Biol Eng",
+                           "J Biosci Bioeng", "Cell Mol Bioeng", 
+                           "ACS Biomater Sci Eng", "Biotechnol Bioeng"]
+    
+    LEXICON_EXCL = ["MAb", "MAbs", "monoclonal antibody", "monocloncal antibodies",
+                        "bioengineered", "bioengineering", "engineered",
+                        "mutagenesis", "vaccine development", "workflow"]
+    
+    LEXICON_INCL = ["glycome", "N-glycome", "O-glycome", "mass spectrometry", "MS/MS",
+                    "lectin array", "lectin arrays", "liquid chromatography",
+                    "biomarker", "biomarkers"]
+    
+    features = {"journal_excl": [], "lexicon_excl": [], "lexicon_incl": [], "doc_len": 1, "score": 0} ###
+    
+    # Check journal abbreviation
+    journal_abbr = metadata.get("journal_abbr", "")
+    if journal_abbr in JOURNALS_EXCL:
+        features["journal_excl"].append(journal_abbr)
+    
+    # Concat all text fields, then search for rel/irrel words
+    concat_str = " ".join([title, abstract] + 
+                         metadata.get("keywords", []) + 
+                         metadata.get("mesh_names", []) + 
+                         metadata.get("chemical_names", []) + [" "])
+
+    for word in LEXICON_EXCL:
+        # Escape special characters; create word boundary pattern
+        pattern = r'\b' + re.escape(word) + r'\b'
+        if re.search(pattern, concat_str, re.IGNORECASE):
+            features["lexicon_excl"].append(word)
+    
+    for word in LEXICON_INCL:
+        pattern = r'\b' + re.escape(word) + r'\b'
+        if re.search(pattern, concat_str, re.IGNORECASE):
+            features["lexicon_incl"].append(word)
+    
+    features["doc_len"] = len(concat_str)
+    
+    # Calculate confidence score (0 to 1) for article relevance
+    num_incl = len(features["lexicon_incl"])
+    num_excl = len(features["lexicon_excl"])
+    doc_len = features["doc_len"]
+    
+    if features["journal_excl"]:
+        features["score"] = -1.0
+    else:
+        # Normalized log transformed score
+        from math import log
+        Sc = max(0, (num_incl * 0.75 - num_excl) / doc_len)
+        Kn = 150000
+        score = log(1 + Sc * Kn) / log(1 + Kn)
+        features["score"] = score
+    
+    return features
 
 
 # N01 — Abstract Screener

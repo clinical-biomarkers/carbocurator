@@ -282,3 +282,37 @@ def build_agent_state_from_input(
     s["provenance"]["article_index"] = article_index
     s["flags"]["has_pmcid"] = bool(pmcid)
     return s
+
+
+def build_agent_state_from_input_obj(obj: dict, ingest_hash: str, article_index: Optional[int] = None,) -> AgentState:
+    """
+    Construct initial AgentState from a minimal input object.
+
+    Parameters
+    ----------
+    obj : dict
+        Must contain: processing_id, pmid, pmcid, title, abstract, metadata.
+    ingest_hash : str
+
+    Returns
+    -------
+    AgentState
+        A minimally seeded AgentState. (Delegates to state.build_agent_state_from_input)
+    """
+    return build_agent_state_from_input(
+        processing_id=obj.get("processing_id", ""),
+        pmid=obj.get("pmid"),
+        pmcid=obj.get("pmcid"),
+        title=obj.get("title", ""),
+        abstract=obj.get("abstract", ""),
+        keywords=obj.get("keywords"),
+        chemical_names=obj.get("chemical_names"),
+        chemical_rn=obj.get("chemical_rn"),
+        chemical_uid=obj.get("chemical_uid"),
+        mesh_names=obj.get("mesh_names"),
+        mesh_uid=obj.get("mesh_uid"),
+        journal_abbr=obj.get("journal_abbr"),
+        article_date=obj.get("article_date"),
+        ingest_hash=ingest_hash,
+        article_index=article_index,
+    )

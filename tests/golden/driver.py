@@ -44,8 +44,8 @@ def check_vectorstores() -> Optional[str]:
 def run_fixture(input_path: Path, out_dir: Path, on_article: Optional[Callable[[dict], None]] = None) -> None:
     """Process every line of `input_path`, writing the batch files into `out_dir`."""
     import carbocurator.graph as g  # import-time side effects: config, models, diagram
-    from carbocurator.utils import (line_hash_check, validate_schema, build_agent_state_from_input_obj,
-                                    update_curated_status)
+    from carbocurator.registry import line_hash_check, validate_schema, update_curated_status
+    from carbocurator.state import build_agent_state_from_input_obj
     from carbocurator.schemas import INPUT_SCHEMA
 
     out_dir.mkdir(parents=True, exist_ok=True)

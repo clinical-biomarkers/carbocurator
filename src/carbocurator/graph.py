@@ -1,17 +1,17 @@
 # graph.py — LangGraph pipeline
 
 from pathlib import Path
+from typing import Any, Dict, Optional, Sequence
 import json
 
 from langgraph.graph import StateGraph, START, END
 
 from carbocurator.config import input_path, curation_dir, list_path
-from carbocurator.states import AgentState
+from carbocurator.state import AgentState
 from carbocurator.schemas import INPUT_SCHEMA
-from carbocurator.utils import (
-    line_hash_check, validate_schema, build_agent_state_from_input_obj, update_curated_status,
-    _print_msg, _relations_found,
-)
+from carbocurator.registry import line_hash_check, validate_schema, update_curated_status
+from carbocurator.state import build_agent_state_from_input_obj
+from carbocurator.console import _print_msg
 from carbocurator.nodes.screening import node_n01_screener
 from carbocurator.nodes.retrieval import node_n02_retrieval
 from carbocurator.nodes.ner import node_n03_fulltext_ner, node_n03a_abstract_ner
@@ -23,6 +23,9 @@ from carbocurator.nodes.export import node_n08_exporter
 # -----------------------------------------------------------------------------
 # Conditional Edges
 # -----------------------------------------------------------------------------
+
+def _relations_found(relations: Optional[Sequence[Dict[str, Any]]]) -> bool:
+    return bool(relations) and len(relations) > 0
 
 def cond_after_screener(state: AgentState) -> str:
     scr = state.get("screening", {}) or {}

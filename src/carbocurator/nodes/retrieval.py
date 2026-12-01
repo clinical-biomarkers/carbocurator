@@ -4,10 +4,10 @@ from typing import Any, Dict
 
 from langchain_core.messages import AIMessage
 
-from carbocurator.states import AgentState
-from carbocurator.utils import (
-    _print_msg, retrieve_pmc_fulltext, index_corpus, count_chars_per_section,
-)
+from carbocurator.state import AgentState
+from carbocurator.console import _print_msg
+from carbocurator.text.pmc import retrieve_pmc_fulltext
+from carbocurator.text.corpus import index_corpus, count_chars_per_section
 
 
 # Sections every PMC record carries even when the publisher deposits no full text. Anything

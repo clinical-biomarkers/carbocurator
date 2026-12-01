@@ -1,17 +1,98 @@
 """N06 — role-aware validation of each mapped relation, then deduplication."""
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from copy import deepcopy
 import json
 
 from langchain_core.messages import BaseMessage, SystemMessage, HumanMessage, AIMessage
 
-from carbocurator.states import AgentState
+from carbocurator.state import AgentState
 from carbocurator.prompts import VALIDATION_SYS_PROMPT
 from carbocurator.roles import canonical_role, ROLE_SPECS
 from carbocurator import ontology as onto
-from carbocurator.utils import _print_msg, _dedup_relations, invoke_and_parse
+from carbocurator.console import _print_msg
+from carbocurator.nodes._call import invoke_and_parse
 from carbocurator.models import validator_model
+
+
+def _norm(s: Optional[str]) -> str:
+    return (s or "").strip()
+
+def _dedup_relations(relations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Deduplicate relations by key fields with evidence merging.
+
+    Dedup key: (glycan_id, disease_id, direction, specimen.mapped_id, specimen.annotation, species_id)
+    - Merges evidence_locators, metrics, measurement_method from duplicates
+    - Unions biomarker_role and role_annotations: two rows that collapse here may have come from
+      different role passes (or from a split), and dropping the loser's roles would silently
+      discard the role annotations that the whole per-role extraction exists to produce.
+    - Preserves first occurrence of other fields
+
+    Input shape expected similar to RelationCandidate / MappedRelation dicts.
+    """
+    seen: Dict[Tuple, Dict[str, Any]] = {}
+    for r in relations or []:
+        specimen_info = r.get("specimen") or {}
+        if isinstance(specimen_info, dict):
+            specimen_key = _norm(
+                str(
+                    specimen_info.get("mapped_id")
+                    or specimen_info.get("mapped_name")
+                    or specimen_info.get("original")
+                    or ""
+                )
+            )
+        else:
+            specimen_key = _norm(str(specimen_info))
+
+        # The specimen annotation is part of the key: tumour tissue and adjacent normal tissue of
+        # the same organ are different biomarker claims, not duplicates.
+        specimen_annotation_key = _norm(
+            str((specimen_info.get("annotation") if isinstance(specimen_info, dict) else "") or "")
+        )
+        key = (
+            _norm(str(r.get("glycan_id") or r.get("glycan") or "")),
+            _norm(str(r.get("disease_id") or r.get("disease") or "")),
+            _norm(str(r.get("direction") or "")),
+            specimen_key,
+            specimen_annotation_key,
+            _norm(str(r.get("species_id") or "")),
+        )
+        if key not in seen:
+            seen[key] = deepcopy(r)
+            seen[key]["evidence_locators"] = list(r.get("evidence_locators", []))
+            seen[key]["metrics"] = list(r.get("metrics", []))
+            seen[key]["measurement_method"] = list(r.get("measurement_method", []))
+        else:
+            # Merge evidence locators
+            for loc in r.get("evidence_locators", []):
+                if loc not in seen[key]["evidence_locators"]:
+                    seen[key]["evidence_locators"].append(loc)
+
+            # Merge metrics (by name to avoid duplicates)
+            existing_metric_names = {m.get("name") for m in seen[key].get("metrics", [])}
+            for metric in r.get("metrics", []):
+                if metric.get("name") not in existing_metric_names:
+                    seen[key]["metrics"].append(metric)
+
+            # Merge measurement methods
+            for method in r.get("measurement_method", []):
+                if method not in seen[key]["measurement_method"]:
+                    seen[key]["measurement_method"].append(method)
+
+            # Union roles + role annotations (see docstring)
+            roles = seen[key].setdefault("biomarker_role", [])
+            for role in r.get("biomarker_role") or []:
+                if role not in roles:
+                    roles.append(role)
+            for role, ann in (r.get("role_annotations") or {}).items():
+                seen[key].setdefault("role_annotations", {}).setdefault(role, ann)
+            seen[key]["is_multicomponent"] = bool(seen[key].get("is_multicomponent")) or bool(
+                r.get("is_multicomponent")
+            )
+
+    return list(seen.values())
 
 
 def _role_required_evidence(roles: List[str]) -> str:

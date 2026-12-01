@@ -36,7 +36,7 @@ sys.path.insert(0, str(ROOT / "src"))  # or: pip install -e .
 
 from carbocurator.roles import ROLE_SPECS, ROLE_LIST            # noqa: E402
 from carbocurator.schemas import build_structure_schema          # noqa: E402
-from carbocurator.utils import normalize_lookup_key              # noqa: E402
+from carbocurator.text.normalize import normalize_lookup_key              # noqa: E402
 
 WORKSPACE = ROOT / "data" / "workspace"
 FAILS: list[str] = []

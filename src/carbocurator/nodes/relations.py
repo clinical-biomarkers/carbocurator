@@ -6,15 +6,15 @@ import re
 
 from langchain_core.messages import BaseMessage, SystemMessage, HumanMessage, AIMessage
 
-from carbocurator.states import AgentState
+from carbocurator.state import AgentState
 from carbocurator.prompts import ROLE_ID_SYS_PROMPT, build_describe_prompt, build_structure_prompt
 from carbocurator.roles import canonical_role
 from carbocurator.schemas import build_structure_schema, build_role_id_schema
 from carbocurator import ontology as onto
-from carbocurator.utils import (
-    _print_msg, invoke_and_parse, normalize_lookup_key, build_index_lookup, index_corpus,
-    assemble_summarized_fulltext_for_ner,
-)
+from carbocurator.console import _print_msg
+from carbocurator.nodes._call import invoke_and_parse
+from carbocurator.text.normalize import normalize_lookup_key
+from carbocurator.text.corpus import build_index_lookup, index_corpus, assemble_summarized_fulltext_for_ner
 from carbocurator.models import re_model
 
 
