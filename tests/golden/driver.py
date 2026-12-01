@@ -6,7 +6,6 @@ updated (and only it) when the package layout changes; the cassette and expected
 from __future__ import annotations
 
 import hashlib
-import json
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -42,44 +41,20 @@ def check_vectorstores() -> Optional[str]:
 
 
 def run_fixture(input_path: Path, out_dir: Path, on_article: Optional[Callable[[dict], None]] = None) -> None:
-    """Process every line of `input_path`, writing the batch files into `out_dir`."""
-    import carbocurator.graph as g  # import-time side effects: config, models, diagram
-    from carbocurator.registry import line_hash_check, validate_schema, update_curated_status
-    from carbocurator.state import build_agent_state_from_input_obj
-    from carbocurator.schemas import INPUT_SCHEMA
+    """Process every line of `input_path` with the production loop, writing batch files into `out_dir`."""
+    from carbocurator import cli
 
-    out_dir.mkdir(parents=True, exist_ok=True)
-    import carbocurator.nodes.export as n08
-    n08.curation_dir = out_dir                   # N08 writes to this module global
-    list_path = out_dir / "curated_list.jsonl"
-    list_path.touch(exist_ok=True)
+    original = cli.build_agent_state_from_input_obj
 
-    # Mirrors the `if __name__ == "__main__"` loop of src/carbocurator/graph.py.
-    with open(input_path, "r", encoding="utf-8") as inputf:
-        for current_line, line in enumerate(inputf, start=1):
-            input_json = json.loads(line)
-            registration = line_hash_check(line, list_path, inputs=input_json)
-            record = registration.get("record", {})
-            ingest_hash = registration.get("ingest_hash", "")
-            article_index = registration.get("record_index", current_line - 1)
-            processing_id = record.get("processing_id", input_json.get("processing_id", f"line-{current_line}"))
-            pmid = record.get("pmid", input_json.get("pmid", "unknown"))
-            if registration.get("action", "process") == "skip":
-                continue
-            if validate_schema(input_json, INPUT_SCHEMA) != "valid":
-                update_curated_status(processing_id, pmid, list_path, "error", ingest_hash=ingest_hash)
-                continue
-            CURRENT.clear()
-            CURRENT.update(input_json)
-            if on_article:
-                on_article(input_json)
-            state = build_agent_state_from_input_obj(input_json, ingest_hash=ingest_hash,
-                                                     article_index=article_index)
-            try:
-                for _ in g.app.stream(state, stream_mode="updates"):
-                    pass
-                update_curated_status(processing_id, pmid, list_path, "completed", ingest_hash=ingest_hash)
-            except Exception:
-                import traceback
-                traceback.print_exc()
-                update_curated_status(processing_id, pmid, list_path, "error", ingest_hash=ingest_hash)
+    def note_article(obj, *args, **kwargs):
+        CURRENT.clear()
+        CURRENT.update(obj)
+        if on_article:
+            on_article(obj)
+        return original(obj, *args, **kwargs)
+
+    cli.build_agent_state_from_input_obj = note_article
+    try:
+        cli.run_corpus(input_path, out_dir)
+    finally:
+        cli.build_agent_state_from_input_obj = original

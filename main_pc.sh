@@ -19,7 +19,7 @@ echo " Start Time:     $(date +%T)"
 ollama serve > ollama.log 2>&1 & disown
 
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"   # or: pip install -e .
-python -u -m carbocurator.graph
+python -u -m carbocurator run
 
 #pkill ollama
 ###################################################

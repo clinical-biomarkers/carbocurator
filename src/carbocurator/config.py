@@ -19,8 +19,4 @@ LIST_NAME = "curated_list.jsonl"
 
 input_path = REPO_ROOT / "data" / "raw" / "abstracts" / INFILE_NAME
 curation_dir = REPO_ROOT / "data" / "processed" / "curation" / config_data["paths"]["curation_output_dir"]
-curation_dir.mkdir(parents=True, exist_ok=True)
-
-list_path = curation_dir / LIST_NAME
-if not list_path.exists():
-    list_path.touch()
+list_path = curation_dir / LIST_NAME      # created by cli.run_corpus, not at import

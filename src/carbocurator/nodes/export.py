@@ -8,7 +8,6 @@ import json
 from carbocurator.state import AgentState
 from carbocurator.roles import ROLE_LIST
 from carbocurator.console import _print_msg
-from carbocurator.config import curation_dir
 
 
 # Articles per exported batch file.
@@ -16,7 +15,7 @@ BATCH_SIZE = 500
 
 
 # N08 — Exporter
-def node_n08_exporter(state: AgentState) -> AgentState:
+def node_n08_exporter(state: AgentState, curation_dir: Path) -> AgentState:
     """
     Export curation results to JSONL files with batching (BATCH_SIZE curations per file).
     Files are organized in batches: *_batch_001.jsonl, *_batch_002.jsonl, etc.
