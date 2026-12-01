@@ -10,6 +10,7 @@ from carbocurator.state import AgentState
 from carbocurator.prompts import VALIDATION_SYS_PROMPT
 from carbocurator.roles import canonical_role, ROLE_SPECS
 from carbocurator import ontology as onto
+from carbocurator.text.corpus import find_evidence_entry, index_by_global
 from carbocurator.console import _print_msg
 from carbocurator.nodes._call import invoke_and_parse
 from carbocurator.models import validator_model
@@ -146,11 +147,7 @@ def node_n06_validate_refine(state: AgentState) -> AgentState:
     corpus_indexed = state.get("corpus_indexed", {})
     mapped = state.get("mapped", {}).get("relations", []) or []
 
-    locator_by_index: Dict[int, Dict[str, Any]] = {}
-    for key, entry in corpus_indexed.items():
-        global_idx = entry.get("global_index")
-        if isinstance(global_idx, int):
-            locator_by_index[int(global_idx)] = entry
+    locator_by_index = index_by_global(corpus_indexed)
     
     new_messages: List[BaseMessage] = []
     new_reasonings: List[BaseMessage] = []
@@ -174,20 +171,14 @@ def node_n06_validate_refine(state: AgentState) -> AgentState:
         
         for loc in evidence_locators:
             sentence_text = ""
-            locator_key = loc.get("locator_key")
-
-            if locator_key and locator_key in corpus_indexed:
-                entry = corpus_indexed[locator_key]
+            entry, found_by = find_evidence_entry(loc, corpus_indexed, locator_by_index)
+            if found_by == "key":
                 sentence_text = entry.get("sentence", "")
                 loc.setdefault("section_id", entry.get("section", ""))
-            else:
-                global_idx = loc.get("global_index", loc.get("sentence_index"))
-                if isinstance(global_idx, int):
-                    entry = locator_by_index.get(int(global_idx))
-                    if entry:
-                        sentence_text = entry.get("sentence", "")
-                        loc.setdefault("section_id", entry.get("section", ""))
-                        loc.setdefault("locator_key", entry.get("locator_key"))
+            elif found_by == "index" and entry:
+                sentence_text = entry.get("sentence", "")
+                loc.setdefault("section_id", entry.get("section", ""))
+                loc.setdefault("locator_key", entry.get("locator_key"))
 
             if sentence_text:
                 evidence_sentences.append(sentence_text)

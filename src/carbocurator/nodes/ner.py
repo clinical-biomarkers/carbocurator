@@ -19,6 +19,49 @@ from carbocurator.models import ner_model, mini_model, nano_model
 # Safety limits (avoid runaway generations / context truncation)
 NER_MAX_INPUT_CHARS = 1500000
 
+# Defaults used when the NER reply omits a field. The two paths have always used different defaults
+# (and only the full-text path strips whitespace before deduplicating); kept as-is so the curation
+# output does not change. The NER grammar requires alignment/aglycon, so these rarely apply.
+_FULLTEXT_DEFAULTS = {"glycan_structure_term": None, "alignment": None, "aglycon": None}
+_ABSTRACT_DEFAULTS = {"glycan_structure_term": "", "alignment": "whole_structure", "aglycon": "other"}
+
+
+def _entities_from_ner(glycans_list, index_lookup, *, defaults, strip_dedup_key):
+    """Entity records from the NER reply: evidence sentence resolved, empty terms dropped,
+    first occurrence kept per case-insensitive term."""
+    entities: List[Dict[str, Any]] = []
+    for g in glycans_list:
+        evidence_idx = g.get("evidence_sentence_index")
+        evidence_sentence = None
+
+        # Map evidence_sentence_index back to actual sentence text
+        if evidence_idx is not None and evidence_idx in index_lookup:
+            _, loc_entry = index_lookup[evidence_idx]
+            evidence_sentence = loc_entry.get("sentence")
+
+        ent = {
+            "glycan_structure_term": g.get("glycan_structure_term", defaults["glycan_structure_term"]),
+            "non_structural_descriptor": g.get("non_structural_descriptor"),
+            "alignment": g.get("alignment", defaults["alignment"]),
+            "aglycon": g.get("aglycon", defaults["aglycon"]),
+            "chemical_structure": g.get("chemical_structure", None),
+            "evidence_sentence": evidence_sentence,
+        }
+        if ent["glycan_structure_term"]:
+            entities.append(ent)
+
+    uniq, seen = [], set()
+    for e in entities:
+        if strip_dedup_key:
+            key = (e["glycan_structure_term"] or "").strip().lower()
+        else:
+            key = e["glycan_structure_term"].lower()
+        if key not in seen:
+            uniq.append(e)
+            seen.add(key)
+    return uniq
+
+
 # N03 — Full Text NER
 def node_n03_fulltext_ner(state: AgentState) -> AgentState:
     _print_msg("INFO", "Running N03: Full Text NER")
@@ -93,7 +136,6 @@ def node_n03_fulltext_ner(state: AgentState) -> AgentState:
     ner_sm = SystemMessage(content=NER_ASSIST_SYS_PROMPT)
     ner_hm = HumanMessage(content=fulltext_for_ner)
 
-    entities: List[Dict[str, Any]] = []
     ner_resp, ner_messages, ner_reasonings, ner_json, ner_log = invoke_and_parse(ner_sm, ner_hm, ner_model, node_id="n03_ner")
     llm_logs.append(ner_log)
     
@@ -102,37 +144,10 @@ def node_n03_fulltext_ner(state: AgentState) -> AgentState:
         ner_messages.append(AIMessage(content="ERROR: Missing 'glycans' field in NER output"))
         glycans_list = []
 
-    # Build index lookup to map sentence_index back to sentence text
-    index_lookup = build_index_lookup(corpus_indexed)
+    # Map evidence_sentence_index back to sentence text; drop empty terms; dedup case-insensitively
+    uniq = _entities_from_ner(glycans_list, build_index_lookup(corpus_indexed),
+                              defaults=_FULLTEXT_DEFAULTS, strip_dedup_key=True)
 
-    for g in glycans_list:
-        evidence_idx = g.get("evidence_sentence_index")
-        evidence_sentence = None
-        
-        # Map evidence_sentence_index back to actual sentence text
-        if evidence_idx is not None and evidence_idx in index_lookup:
-            _, loc_entry = index_lookup[evidence_idx]
-            evidence_sentence = loc_entry.get("sentence")
-        
-        ent = {
-            "glycan_structure_term": g.get("glycan_structure_term", None),
-            "non_structural_descriptor": g.get("non_structural_descriptor", None),
-            "alignment": g.get("alignment", None),
-            "aglycon": g.get("aglycon", None),
-            "chemical_structure": g.get("chemical_structure", None),
-            "evidence_sentence": evidence_sentence,
-        }
-        if ent["glycan_structure_term"]:
-            entities.append(ent)
-
-    # Deduplicate by glycan_structure_term (case-insensitive; matches the N03a abstract path)
-    uniq, seen = [], set()
-    for e in entities:
-        key = (e["glycan_structure_term"] or "").strip().lower()
-        if key not in seen:
-            uniq.append(e)
-            seen.add(key)
-    
     cands = state.get("candidates", {}) or {}
     cands["entities"] = uniq
 
@@ -178,8 +193,7 @@ def node_n03a_abstract_ner(state: AgentState) -> AgentState:
     # Invoke NER model
     sm = SystemMessage(content=NER_ASSIST_SYS_PROMPT)
     hm = HumanMessage(content=fulltext_for_ner[:12000])
-    
-    entities = []
+
     resp, ner_messages, ner_reasonings, ner_json, log = invoke_and_parse(sm, hm, ner_model, node_id="n03a_ner")
     llm_logs = [log]
 
@@ -188,36 +202,9 @@ def node_n03a_abstract_ner(state: AgentState) -> AgentState:
         ner_messages.append(AIMessage(content="ERROR: Missing 'glycans' field in NER output"))
         glycans_list = []
     
-    # Build index lookup to map sentence_index back to sentence text
-    index_lookup = build_index_lookup(abstract_indexed)
-    
-    for g in glycans_list:
-        evidence_idx = g.get("evidence_sentence_index")
-        evidence_sentence = None
-        
-        # Map evidence_sentence_index back to actual sentence text
-        if evidence_idx is not None and evidence_idx in index_lookup:
-            _, loc_entry = index_lookup[evidence_idx]
-            evidence_sentence = loc_entry.get("sentence")
-        
-        ent = {
-            "glycan_structure_term": g.get("glycan_structure_term", ""),
-            "non_structural_descriptor": g.get("non_structural_descriptor"),
-            "alignment": g.get("alignment", "whole_structure"),
-            "aglycon": g.get("aglycon", "other"),
-            "chemical_structure": g.get("chemical_structure", None),
-            "evidence_sentence": evidence_sentence,
-        }
-        if ent["glycan_structure_term"]:
-            entities.append(ent)
-
-    # Deduplicate
-    uniq, seen = [], set()
-    for e in entities:
-        key = e["glycan_structure_term"].lower()
-        if key not in seen:
-            uniq.append(e)
-            seen.add(key)
+    # Map evidence_sentence_index back to sentence text; drop empty terms; dedup case-insensitively
+    uniq = _entities_from_ner(glycans_list, build_index_lookup(abstract_indexed),
+                              defaults=_ABSTRACT_DEFAULTS, strip_dedup_key=False)
 
     cands = state.get("candidates", {}) or {}
     cands["entities"] = uniq

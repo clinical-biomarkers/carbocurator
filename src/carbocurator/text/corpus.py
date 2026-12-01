@@ -14,6 +14,32 @@ def build_index_lookup(corpus_indexed: Dict[str, Any]) -> Dict[int, Tuple[str, D
     }
 
 
+def index_by_global(corpus_indexed: Dict[str, Any]) -> Dict[int, Dict[str, Any]]:
+    """Map global sentence index -> locator entry."""
+    return {
+        entry["global_index"]: entry
+        for entry in corpus_indexed.values()
+        if isinstance(entry.get("global_index"), int)
+    }
+
+
+def find_evidence_entry(
+    loc: Dict[str, Any], corpus_indexed: Dict[str, Any], by_global: Dict[int, Dict[str, Any]]
+) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """Corpus entry an evidence locator points at, and how it was found.
+
+    Looked up by `locator_key` first ("key"), then by `global_index` / `sentence_index` ("index",
+    entry may be None); (None, None) when the locator has neither.
+    """
+    locator_key = loc.get("locator_key")
+    if locator_key and locator_key in corpus_indexed:
+        return corpus_indexed[locator_key], "key"
+    global_idx = loc.get("global_index", loc.get("sentence_index"))
+    if isinstance(global_idx, int):
+        return by_global.get(global_idx), "index"
+    return None, None
+
+
 def index_corpus(doc: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     """
     Build a locator index mapping "<S:n>@SECTION" -> {

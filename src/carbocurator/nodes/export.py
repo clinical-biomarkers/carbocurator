@@ -7,6 +7,7 @@ import json
 
 from carbocurator.state import AgentState
 from carbocurator.roles import ROLE_LIST
+from carbocurator.text.corpus import find_evidence_entry, index_by_global
 from carbocurator.console import _print_msg
 
 
@@ -64,24 +65,13 @@ def node_n08_exporter(state: AgentState, curation_dir: Path) -> AgentState:
     corpus_indexed = state.get("corpus_indexed", {})
     violations = state.get("violations", [])
 
-    # Reconstruct evidence sentence text from the relation's locators (was previously done in N07).
-    _locator_by_index: Dict[int, Dict[str, Any]] = {}
-    for _k, _entry in corpus_indexed.items():
-        _gi = _entry.get("global_index")
-        if isinstance(_gi, int):
-            _locator_by_index[_gi] = _entry
+    # Reconstruct evidence sentence text from the relation's locators.
+    _locator_by_index = index_by_global(corpus_indexed)
 
     def _evidence_sentences_for(rel_obj: Dict[str, Any]) -> List[Dict[str, Any]]:
         out: List[Dict[str, Any]] = []
         for loc in rel_obj.get("evidence_locators", []) or []:
-            entry = None
-            lk = loc.get("locator_key")
-            if lk and lk in corpus_indexed:
-                entry = corpus_indexed[lk]
-            else:
-                gi = loc.get("global_index", loc.get("sentence_index"))
-                if isinstance(gi, int):
-                    entry = _locator_by_index.get(gi)
+            entry, _ = find_evidence_entry(loc, corpus_indexed, _locator_by_index)
             if entry:
                 out.append({
                     "sentence": entry.get("sentence"),
