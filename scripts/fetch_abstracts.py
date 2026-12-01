@@ -20,7 +20,7 @@ OUTPUT_NAME = "pmids.txt"
 BATCH_SIZE = 50                  # PMIDs fetched per batch for abstracts
 # ───────────────────────────────────────────────────────────────────────────────
 
-SRC_DIR = Path(__file__).resolve().parents[2]
+SRC_DIR = Path(__file__).resolve().parents[1]  # repo root (scripts/ is one level down)
 DATA_DIR = SRC_DIR / "data"
 ABSTRACTS_DIR = SRC_DIR / "data/raw/abstracts"
 ABSTRACTS_DIR.mkdir(parents=True, exist_ok=True)

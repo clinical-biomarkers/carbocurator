@@ -49,6 +49,7 @@ delete and rebuild it).
 | 2 | Deleted unreachable branches and unused state types/keys (rows marked 2) | golden + snapshots unchanged |
 | 3 | Deleted approved scripts and LangGraph-template tests (rows marked 3) | nothing references them |
 | 4 | One Entrez configuration (utils): email from $NCBI_EMAIL (default glycan.curator@example.com), key from $NCBI_API_KEY; ontology no longer re-sets the global | approved; only the contact email NCBI sees for PMC fetches changes (was the placeholder you@example.com until the first taxonomy lookup). Golden unchanged |
+| 5 | scripts/fetch_abstracts.py: repo root is `parents[1]`, not `parents[2]` | approved script bug fix: it wrote to <parent of repo>/data/raw/abstracts/. Pipeline untouched |
 
 ## Deletions
 | commit | item | evidence |
