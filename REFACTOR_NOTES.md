@@ -47,6 +47,7 @@ delete and rebuild it).
 | 0 | Added golden harness, scripted fixtures + baseline outputs, prompt/role/schema snapshots, these notes | safety net before any change; no pipeline code touched |
 | 1 | Deleted unused functions, stubs and imports (see Deletions, rows marked 1) | 0 callers each; golden + snapshots unchanged |
 | 2 | Deleted unreachable branches and unused state types/keys (rows marked 2) | golden + snapshots unchanged |
+| 3 | Deleted approved scripts and LangGraph-template tests (rows marked 3) | nothing references them |
 
 ## Deletions
 | commit | item | evidence |
@@ -70,3 +71,10 @@ delete and rebuild it).
 | 2 | N03a entity `"spans": []  # DEV` | never read or exported (N08 exports named entity keys only) |
 | 2 | N02 second `flags["fulltext_license"] = ...` | same value already written two statements earlier |
 | 2 | states: `Section`, `Corpus`, `Span`, `ValidatedRelation`, `CleanedRelation`, `EvidenceRecord`, `ScoredRelation`, `StrengthLabel`, `Outputs`; state keys `evidence`, `scored`, `loop_step`, `candidates.red_flags`, `provenance.source_line_no` | referenced only inside states.py; never written by a node nor exported. `flags` defaults (incl. `discard`) kept: flags is exported verbatim |
+| 3 | scripts/04_utils/fetch_full.py | older copy of `utils.retrieve_pmc_fulltext` that has diverged (flat vs nested sections); no caller; hard-coded PMCID |
+| 3 | scripts/04_utils/fetch_supp.py | debug script: runs at import on a hard-coded PMID, ends in `print(rec); quit()`; tests `isinstance(h.read, bytes)` (the method, not its result) |
+| 3 | scripts/04_utils/fetch_xml.py | 8-line efetch demo on a hard-coded PMID; same call exists in fetch_abstracts.py |
+| 3 | scripts/reprocess_empty.py | one-off repair: hard-codes abstracts_full.jsonl and 100 articles/batch (pipeline: 500); selects by processing_id, which collides across corpora, so on the current 26950 run it would reprocess the wrong articles and delete rows (approved) |
+| 3 | scripts/repair_ontology_ids.py | one-off re-canonicalisation of runs finished before `ontology.canonicalize` existed (approved) |
+| 3 | tests/conftest.py, tests/integration_tests/, tests/unit_tests/test_configuration.py | LangGraph template placeholders; import `agent.graph` which cannot resolve (no package), `graph` is an uncompiled StateGraph; recorded as failed in .pytest_cache |
+| 3 | tests/unit_tests/test_graph.py, tests/unit_tests/template.sh | toy add/multiply agent on qwen3:8b with no test functions; writes graph.png at import |
