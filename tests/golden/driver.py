@@ -54,7 +54,16 @@ def run_fixture(input_path: Path, out_dir: Path, on_article: Optional[Callable[[
         return original(obj, *args, **kwargs)
 
     cli.build_agent_state_from_input_obj = note_article
+    _reset_ontology_caches()
     try:
         cli.run_corpus(input_path, out_dir)
     finally:
         cli.build_agent_state_from_input_obj = original
+        _reset_ontology_caches()   # the run may have cached patched (fake) vector stores
+
+
+def _reset_ontology_caches() -> None:
+    from carbocurator import ontology
+    for cache in (ontology._vectorstores, ontology._exact_dicts, ontology._id_indexes):
+        cache.clear()
+    ontology._embeddings = None

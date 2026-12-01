@@ -40,6 +40,13 @@ delete and rebuild it).
 - `tests/unit_tests/test_roles.py`: 2 tests fail on this Mac only because the local chromadb 1.0.20 cannot
   open the synced vector stores (Rust panic). Not a code issue.
 - The pipeline imports `jsonschema`, which was missing from requirements.txt.
+- N03 vs N03a entity defaults differ (None vs "whole_structure"/"other"/"") and only N03 strips whitespace
+  before deduplicating; now explicit in `nodes/ner.py` (`_FULLTEXT_DEFAULTS` / `_ABSTRACT_DEFAULTS`). Intended?
+- `tags.lexicon_hits` (N01) is written but never read or exported.
+- scripts/audit_curation_run.py computes `schema_props` and then never uses it, so the check its comment
+  describes ("export must carry exactly the fields the schema defines") does not run; `ROLE_LIST` is imported
+  unused. Script left as is.
+- Golden replay was run on this Mac with langgraph 0.4.8 / langchain-core 1.6.0 / langchain-ollama 1.1.0.
 
 ## Commit log
 | commit | what moved / changed | why / evidence |
@@ -61,6 +68,7 @@ delete and rebuild it).
 | 14 | Comments and docs only: every AgentState key documented with reducer / writer / reader; stale comments fixed (ontology header still said Complex Portal; aliases docstring pointed at a non-existent tools.py; N06 docstring and 'ready for scoring' described steps that do not exist; 'chunked' mode note); debris comments removed ('A little messy', 'little sloppy here', '###', 'Provided signature by user', 'Edges per plan') | golden + snapshots unchanged |
 | 15 | Unit tests for pure parts (tests/unit_tests/test_pure.py): routers, documented node set, pinned initial state (flags key order), dict reducer, extract_json, index_corpus offsets, assembled model text, evidence lookup, run registry skip/process, input schema | tests only |
 | 16 | README: new run commands, package layout, embedding model name (code uses mxbai-embed-large:335m, README said bge-large), removed the retired `negated_or_hedged` field and the missing `biomarker.md` reference, Development section; doc/per_role_design.md: N07 → N08, historical file names flagged | docs only |
+| 17 | Golden driver clears the ontology module caches before and after a replay, so cached fake vector stores cannot leak into other tests (they had been making 2 environment-dependent unit tests pass spuriously) | tests only |
 
 ## Deletions
 | commit | item | evidence |
