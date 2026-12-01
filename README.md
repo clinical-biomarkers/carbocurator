@@ -48,7 +48,7 @@
 
 This repository provides an end-to-end curation workflow for glycan biomarker literature. It reads PubMed abstract records, screens for biomarker relevance, performs glycan entity and relation extraction, maps entities to biomedical ontologies, validates extracted claims against evidence text, scores confidence, and exports structured JSONL curation outputs.
 
-The workflow is implemented as a LangGraph state machine in `src/agent/graph.py` with node-level responsibilities for:
+The workflow is implemented as a LangGraph state machine wired in `src/carbocurator/graph.py` (one module per node under `src/carbocurator/nodes/`) with node-level responsibilities for:
 
 - abstract screening (`N01`)
 - optional full-text retrieval from PMC (`N02`)
@@ -89,7 +89,7 @@ Or use the official installer: https://ollama.com/download
 1. Enter this repository:
 
 ```sh
-cd curator_agent
+cd carbocurator
 ```
 
 2. Pull required Ollama models.
@@ -97,11 +97,11 @@ cd curator_agent
 This project uses:
 
 - reasoning model: `gpt-oss:20b`
-- embedding model: `bge-large:latest`
+- embedding model: `mxbai-embed-large:335m` (ontology semantic search)
 
 ```sh
 ollama pull gpt-oss:20b
-ollama pull bge-large:latest
+ollama pull mxbai-embed-large:335m
 ollama list
 ```
 
@@ -115,7 +115,7 @@ conda activate gly_env
 4. Install Python dependencies:
 
 ```sh
-python -m pip install -r requirements.txt
+python -m pip install -e .        # or: python -m pip install -r requirements.txt and PYTHONPATH=src
 ```
 
 5. Configure runtime settings in `config.yaml`.
@@ -138,7 +138,8 @@ bash main_pc.sh
 This script starts `ollama serve` and runs:
 
 ```sh
-python -u src/agent/graph.py
+python -u -m carbocurator run          # curate config.yaml paths.input_abstracts
+python -m carbocurator draw-graph      # optional: render doc/graph_diagram.png (needs network)
 ```
 
 Slurm/HPC run:
@@ -179,31 +180,35 @@ The Slurm script loads an Ollama module, starts the Ollama server, and executes 
 |-- logs                               # Slurm stdout/stderr
 |-- scripts
 |   |-- fetch_abstracts.py             # PubMed query + abstract ingestion
+|   |-- prepare_corpus.py              # clean/validate an abstracts JSONL, add PMCIDs
 |   |-- build_bgsl_terms.py            # bGSL release TSV -> bgsl_terms.txt
 |   |-- build_go_complex_terms.py      # GO cellular_component -> go_complex_terms.txt
+|   |-- build_biomarker_tsv.py         # flatten a run's curations into one TSV
 |   |-- audit_curation_run.py          # adversarial audit (programmer/ontologist/biologist)
 |   |-- inspect_curation_run.py        # sanity report for one run directory
-|   |-- compare_curation_runs.py       # A/B two runs over the same input
-|   `-- 04_utils                       # XML/fulltext helper scripts
-|-- src
-|   `-- agent
-|       |-- graph.py                   # LangGraph pipeline (N01-N08)
-|       |-- prompts.py                 # System prompts + per-role prompt builders
-|       |-- roles.py                   # Per-biomarker-role curation specs (from biomarker.md)
-|       |-- schemas.py                 # Input schema + per-role structure schemas
-|       |-- states.py                  # AgentState typed model
-|       |-- ontology.py                # Deterministic ontology resolvers (exact/alias/semantic)
-|       |-- utils.py                   # Retrieval/indexing/normalization helpers
-|       |-- aliases.py                 # Curated high-frequency ontology aliases
-|       `-- adapters                   # Ollama chat + Chroma embedding adapters
+|   `-- compare_curation_runs.py       # A/B two runs over the same input
+|-- src/carbocurator
+|   |-- cli.py                         # `python -m carbocurator run | draw-graph`; the corpus loop
+|   |-- graph.py                       # the graph: every node and edge, in article order
+|   |-- state.py                       # AgentState: every key with its writer and reader
+|   |-- config.py / models.py          # config.yaml + paths / the chat clients per call type
+|   |-- nodes/                         # one module per node (N01 screening ... N08 export)
+|   |-- prompts/templates/*.prompt     # every prompt, versioned, with declared variables
+|   |-- roles/roles.yaml               # biomarker roles: definitions, questions, fields
+|   |-- schemas.py                     # input schema + grammar schemas (per-role structure)
+|   |-- llm/                           # standalone model layer (ChatClient, usage, parsing)
+|   |-- ontology/                      # deterministic resolvers + curated aliases
+|   |-- text/                          # PMC fetch, sentence index, normalisation
+|   `-- registry.py                    # curated_list.jsonl resume/skip
 `-- tests
-		|-- integration_tests
-		`-- unit_tests
+    |-- unit_tests/                    # pure-function tests, prompt/role/schema snapshots
+    |-- golden/                        # offline replay of recorded model/API calls
+    `-- fixtures/golden/               # fixture articles, cassettes, expected outputs
 ```
 
 ### LLM Workflow
 
-The graph in `src/agent/graph.py` runs the following workflow:
+The graph in `src/carbocurator/graph.py` runs the following workflow:
 
 1. `N01_AbstractScreener`
 Decides `RELEVANT/IRRELEVANT`, study type, and whether full text is needed.
@@ -223,7 +228,7 @@ Three simple steps so each call stays within the small model's limits:
   cover that role's required fields;
 - per-role *structure*: grammar-constrained JSON with that role's schema.
 Roles are a non-exclusive list, so a glycan playing several roles yields one relation with a role
-list and role-keyed annotations. Role specs live in `src/agent/roles.py` (from `biomarker.md`).
+list and role-keyed annotations. Role specs live in `src/carbocurator/roles/roles.yaml`.
 
 5. `N05_OntologyMapper` (deterministic)
 No LLM tool-calling loop. Each entity is resolved by exact/alias lookup, then semantic search
@@ -362,7 +367,7 @@ Each run writes batch files such as:
 
 ### Input Record Schema (JSONL)
 
-Each input line must satisfy `src/agent/schemas.py` and includes fields such as:
+Each input line must satisfy `INPUT_SCHEMA` in `src/carbocurator/schemas.py` and includes fields such as:
 
 - `processing_id`, `pmid`, `pmcid`
 - `title`, `abstract`
@@ -401,8 +406,7 @@ Relation objects include:
   `protein_name/protein_id`
 - role: `biomarker_role` (list), `role_annotations` (role-keyed required/optional fields),
   `is_multicomponent`
-- extraction metadata: `direction`, `metrics`, `measurement_method`, `sample_preparation`,
-  `negated_or_hedged`
+- extraction metadata: `direction`, `metrics`, `measurement_method`, `sample_preparation`
 - evidence payload: sentence text/index/section
 
 Example relation snippet:
@@ -454,3 +458,18 @@ Example relation snippet:
 [langgraph-url]: https://www.langchain.com/langgraph
 [chroma-shield]: https://img.shields.io/badge/chroma-vector%20store-008080?style=for-the-badge
 [chroma-url]: https://www.trychroma.com
+
+## Development
+
+```sh
+python -m pytest            # offline: unit tests, prompt/role/schema snapshots, golden replay
+```
+
+- **Editing prompts**: `src/carbocurator/prompts/templates/*.prompt` (see the README there). Editing
+  role definitions/questions/fields: `src/carbocurator/roles/roles.yaml`. Both are covered by snapshot
+  tests, so any text change is deliberate: regenerate with `python -m tests.snapshots.capture`.
+- **Golden replay** (`tests/golden/`): fixture articles in `tests/fixtures/golden/` are run through the
+  real graph with every model/API call replayed from a cassette, and all exported files are compared
+  field by field. Recording real replies on a GPU machine is described in `REFACTOR_NOTES.md`.
+- **Model layer**: `carbocurator.llm` imports nothing else from the package and can be reused alone.
+- Refactor history and every deletion with its evidence: `REFACTOR_NOTES.md`.

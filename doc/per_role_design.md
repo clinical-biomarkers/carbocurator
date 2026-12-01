@@ -34,7 +34,7 @@ the small `gpt-oss:20b` model.
                         one of the record's own labels, never a substring of one.
     N06 Validate/Refine per-relation, role-aware; sees is_multicomponent so a panel COMPONENT is
                         judged on membership, not on whether it discriminates alone
-    N07 Export          role_annotations subset per row
+    N08 Export          role_annotations subset per row
 
 ## Key rules
 
@@ -63,13 +63,18 @@ the small `gpt-oss:20b` model.
 - Normalization of LLM output applied to parsed string values (post-parse), never to raw JSON.
 - Bug-fix hygiene: replace a failed fix, do not stack fail-safes.
 
-## Changed files
+## Changed files (historical)
+
+File names below are those of the per-role change; the modules have since moved (roles →
+`src/carbocurator/roles/roles.yaml`, prompts → `src/carbocurator/prompts/templates/`, utils split into
+`text/`, `registry.py`, `nodes/`; see REFACTOR_NOTES.md).
+
 
 - `roles.py` NEW — ROLE_SPECS (definition, guided questions, required/optional fields) + prompt/schema builders
 - `prompts.py` screening/NER hardening; ontology adjudication sub-prompts; role-shared RE preamble
 - `schemas.py` per-role structure schema builder
 - `states.py` biomarker_role: List[str]; role_annotations; is_multicomponent
-- `ontology.py` NEW — deterministic resolvers (rewritten from tools.py); top-k=8; routing
+- `ontology.py` NEW — deterministic resolvers (replaced the former LLM tool-calling module); top-k=8; routing
 - `graph.py` role-driven N04/N04a; deterministic N05; remove N07; rewire; export subset
 - `utils.py` normalize_parsed_strings (post-parse)
 - `tests/unit_tests/test_roles.py` NEW — role schema selection, glycan adjective normalization, post-parse normalization
