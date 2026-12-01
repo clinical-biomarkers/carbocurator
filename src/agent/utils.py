@@ -172,30 +172,10 @@ def update_curated_status(processing_id: str, pmid: Optional[str],
     return True
 
 
-def schema_validator(json_obj: dict, schema: dict) -> List[str]:
-    """
-    Validate a JSON-like object against a schema.
-
-    Returns a list of error messages; empty list means valid.
-
-    Parameters
-    ----------
-    json_obj : dict
-    schema : dict
-
-    Returns
-    -------
-    List[str]
-        Validation errors (empty if valid).
-    """
-    # TODO: implement with jsonschema or a lightweight check.
-    return []
-
-
 # Provided signature by user (keep exact signature & return)
 def validate_schema(json_record: dict, schema: dict) -> str: # Status: okay
     """
-    Wrapper around `schema_validator` that returns 'valid' or 'invalid'.
+    Validate `json_record` against `schema` with jsonschema; returns 'valid' or 'invalid'.
 
     Parameters
     ----------
@@ -501,7 +481,6 @@ def invoke_and_parse(
     hm: Optional[BaseMessage],
     model: Any,
     *,
-    messages: Optional[Sequence[BaseMessage]] = None,
     node_id: str = "?",
     expect_json: bool = True,
 ) -> Tuple[Dict[str, Any], List[BaseMessage], List[BaseMessage], Any, Dict[str, Any]]:
@@ -514,10 +493,7 @@ def invoke_and_parse(
     -------
     (resp, new_messages, new_reasonings, output_json, llm_log)
     """
-    if messages is not None:
-        payload = list(messages)
-    else:
-        payload = [m for m in (sm, hm) if m is not None]
+    payload = [m for m in (sm, hm) if m is not None]
 
     resp = _invoke_once(payload, model)
 
@@ -586,49 +562,6 @@ def build_index_lookup(corpus_indexed: Dict[str, Any]) -> Dict[int, Tuple[str, D
         for key, loc in corpus_indexed.items()
         if isinstance(loc.get("global_index"), int)
     }
-
-
-def build_sections_dict(corpus_indexed: Dict[str, Any]) -> Dict[str, List[Tuple[int, str]]]:
-    """Group sentences by section name, sorted by sentence number."""
-    sections: Dict[str, List[Tuple[int, str]]] = {}
-    for key, loc in corpus_indexed.items():
-        sec = loc.get("section", "UNKNOWN")
-        sent = loc.get("sentence", "")
-        match = re.match(r"<S:(\d+)>", key)
-        s_num = int(match.group(1)) if match else 0
-        sections.setdefault(sec, []).append((s_num, sent))
-    for sec in sections:
-        sections[sec].sort(key=lambda x: x[0])
-    return sections
-
-
-def resolve_evidence_locators(
-    sentence_indexes: Sequence[Any],
-    index_lookup: Dict[int, Tuple[str, Dict[str, Any]]],
-) -> Tuple[List[Dict[str, Any]], List[str], List[int]]:
-    """Resolve sentence indexes to evidence locator dicts and texts."""
-    evidence_locators: List[Dict[str, Any]] = []
-    evidence_texts: List[str] = []
-    normalized_indexes: List[int] = []
-
-    for s_idx in sentence_indexes:
-        try:
-            s_idx_int = int(s_idx)
-        except (TypeError, ValueError):
-            continue
-        lookup = index_lookup.get(s_idx_int)
-        if not lookup:
-            continue
-        loc_key, loc = lookup
-        evidence_locators.append({
-            "locator_key": loc.get("locator_key", loc_key),
-            "section": loc.get("section", ""),
-            "global_index": s_idx_int,
-        })
-        evidence_texts.append(loc.get("sentence", ""))
-        normalized_indexes.append(s_idx_int)
-
-    return evidence_locators, evidence_texts, normalized_indexes
 
 
 def build_agent_state_from_input_obj(obj: dict, ingest_hash: str, article_index: Optional[int] = None,) -> AgentState:
@@ -1132,7 +1065,6 @@ def count_chars_per_section(locators_map: dict) -> dict:
 
     for key in keys:
         section = data[key].get("section")
-        start_char = data[key].get("char_start")
         char_end = data[key].get("char_end")
         
         # First key
@@ -1198,26 +1130,3 @@ def assemble_summarized_fulltext_for_ner(title, corpus_indexed, section_titles, 
         fulltext_for_ner += f"</SECTION:{sec_title}>\n"
         
     return fulltext_for_ner
-
-
-def normalize_measurement_methods(names: Sequence[str]) -> List[str]:
-    """
-    Canonicalize instrument/assay variants (e.g., LC-MS/MS synonyms).
-
-    Returns
-    -------
-    List[str]
-        Normalized measurement method names.
-    """
-    # TODO: implement normalization table.
-    return list(names)
-
-
-"""
-# Example usage of retrieve_pmc_fulltext
-if __name__ == "__main__":
-    pmcid = "PMC11461603"
-    sections = retrieve_pmc_fulltext(pmcid)
-    for k, v in sections.items():
-        print(f"\n=== {k} ===\n{v}")
-"""

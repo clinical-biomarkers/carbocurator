@@ -45,7 +45,21 @@ delete and rebuild it).
 | commit | what moved / changed | why / evidence |
 |---|---|---|
 | 0 | Added golden harness, scripted fixtures + baseline outputs, prompt/role/schema snapshots, these notes | safety net before any change; no pipeline code touched |
+| 1 | Deleted unused functions, stubs and imports (see Deletions, rows marked 1) | 0 callers each; golden + snapshots unchanged |
 
 ## Deletions
-| item | evidence |
-|---|---|
+| commit | item | evidence |
+|---|---|---|
+| 1 | `utils.resolve_evidence_locators` | imported by graph.py, never called; a second, diverged copy of the locator loop inlined in `_postprocess_relations` (different locator keys) |
+| 1 | `utils.build_sections_dict` | imported by graph.py, never called; same grouping is done inside `assemble_summarized_fulltext_for_ner` |
+| 1 | `utils.schema_validator` | TODO stub returning `[]`; only mentioned in a docstring |
+| 1 | `utils.normalize_measurement_methods` | TODO identity stub (`return list(names)`); its one call site now does `list(...)` directly (approved) |
+| 1 | `invoke_and_parse(messages=...)` | no caller passed it |
+| 1 | `adapters.ollama`: `OllamaThinking`, `OllamaJSONResponse`, `_parse_response`, `invoke_json`, `chat_json` | 0 callers; duplicated the metadata extraction used in utils; `_parse_response` replaced every real reasoning string with "<empty>" (approved) |
+| 1 | `adapters.ollama`: `_META_KEYS`, `_STRIP_FORMAT_LOGGED`, MLX `structured_output` strip | config.yaml never sets `structured_output`, so the branch never ran (approved) |
+| 1 | `adapters.chroma`: `build_chroma_from_documents`, `load_chroma_documents` | 0 callers in src/ and scripts/ |
+| 1 | `ontology.search_complex` | retired stub, 0 callers (approved) |
+| 1 | `roles.role_optional_keys`, `roles.role_annotation_keys` | 0 callers |
+| 1 | commented-out `__main__` example at the end of utils.py | dead string literal |
+| 1 | unused imports (graph `Sequence`, `build_sections_dict`, `resolve_evidence_locators`; ontology `json`; prompts `ROLE_SPECS`; states `field`, `Tuple`, `BaseMessage`, `HumanMessage`; local `start_char` in `count_chars_per_section`) | pyflakes |
+| 1 | `f` prefix on 3 strings without placeholders (graph.py) | pyflakes; text unchanged |

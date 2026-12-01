@@ -21,7 +21,7 @@
 #   VALIDATION_SYS_PROMPT checks the legitimacy of the identified biomarker relations
 
 from typing import List
-from roles import get_role_spec, ROLE_SPECS
+from roles import get_role_spec
 
 
 # N01 — Screening

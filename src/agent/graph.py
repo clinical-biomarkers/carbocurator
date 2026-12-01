@@ -1,6 +1,6 @@
 # graph.py — LangGraph pipeline
 
-from typing import Any, Dict, List, Optional, Tuple, Sequence
+from typing import Any, Dict, List, Optional, Tuple
 from copy import deepcopy
 from pathlib import Path
 import yaml
@@ -71,8 +71,6 @@ from utils import (
     invoke_and_parse,
     normalize_lookup_key,
     build_index_lookup,
-    build_sections_dict,
-    resolve_evidence_locators,
 
     # N01 — Screener
     feature_scorer,
@@ -85,8 +83,6 @@ from utils import (
     # N03 — NER helpers
     assemble_summarized_fulltext_for_ner,
 
-    # N04 — Relation helpers
-    normalize_measurement_methods,
 )
 
 
@@ -169,7 +165,7 @@ def node_n01_screener(state: AgentState) -> AgentState:
     if "decision" in output_json:
         decision = output_json["decision"] if score != -1 else "IRRELEVANT (overridden)"
     else:
-        new_messages.append(AIMessage(content=f"Node_n01. ERROR: Missing field 'decision' in LLM output"))
+        new_messages.append(AIMessage(content="Node_n01. ERROR: Missing field 'decision' in LLM output"))
         decision = "IRRELEVANT"
         
     reason = output_json.get("reasoning", "[ERROR]")
@@ -295,7 +291,7 @@ def node_n03_fulltext_ner(state: AgentState) -> AgentState:
     elif isinstance(filt_json, dict) and isinstance(filt_json.get("titles"), list):
         selected_titles = [str(t) for t in filt_json.get("titles", [])]
     else:
-        filt_messages.append(AIMessage(content=f"ERROR: Unexpected nano filter output format."))
+        filt_messages.append(AIMessage(content="ERROR: Unexpected nano filter output format."))
         # Fallback: simple keyword filter
         kw = ("INTRO", "METHOD", "MATERIAL", "EXPERIMENT", "PROCEDURE")
         selected_titles = [t for t in section_titles if any(k in t.upper() for k in kw)]
@@ -328,7 +324,7 @@ def node_n03_fulltext_ner(state: AgentState) -> AgentState:
             if isinstance(sum_json, dict) and isinstance(sum_json.get("summarized_sections"), dict):
                 summarized_sections = {str(k): str(v) for k, v in sum_json["summarized_sections"].items()}
             else:
-                sum_messages.append(AIMessage(content=f"ERROR: Unexpected mini summarizer output format."))
+                sum_messages.append(AIMessage(content="ERROR: Unexpected mini summarizer output format."))
                 # Fallback: naive first-3-sentences summary
                 for t, txt in per_section_text.items():
                     parts = re.split(r"(?<=[.!?])\s+", txt)
@@ -678,7 +674,7 @@ def _postprocess_relations(extracted: List[Dict[str, Any]], corpus_indexed: Dict
         rel["evidence_locators"] = evidence_locators
         if normalized_indexes:
             rel["evidence_sentence_indexes"] = normalized_indexes
-        rel["measurement_method"] = normalize_measurement_methods(rel.get("measurement_method") or [])
+        rel["measurement_method"] = list(rel.get("measurement_method") or [])
         rel["metrics"] = [
             {"name": m.get("name", ""), "value": m.get("value"), "raw": m.get("raw")}
             for m in (rel.get("metrics", []) or [])

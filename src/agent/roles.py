@@ -306,13 +306,3 @@ def get_role_spec(role: str) -> Dict[str, Any] | None:
 def role_required_keys(role: str) -> List[str]:
     spec = get_role_spec(role)
     return [k for k, _ in spec["required_fields"]] if spec else []
-
-
-def role_optional_keys(role: str) -> List[str]:
-    spec = get_role_spec(role)
-    return [k for k, _ in spec["optional_fields"]] if spec else []
-
-
-def role_annotation_keys(role: str) -> List[str]:
-    """All role-specific annotation keys (required + optional)."""
-    return role_required_keys(role) + role_optional_keys(role)

@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import os
 import re
-import json
 import requests
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -517,16 +516,6 @@ def search_uniprot(name: str, species_name: Optional[str] = None) -> Dict[str, A
     except Exception as e:
         return {"query": q, "match_type": "error", "mapped_name": None, "mapped_id": None,
                 "ontology": "UniProt", "error": str(e)}
-
-
-def search_complex(name: str, species_name: Optional[str] = None) -> Dict[str, Any]:
-    """Retired: the EBI Complex Portal lookup this replaced took `elements[0]` unchecked and was
-    wrong on every assignment it made ("free prostate-specific antigen" -> a cohesin complex,
-    "saliva proteins" -> the 26S proteasome). Complexes now resolve against the local GO
-    cellular_component subset through the same exact -> semantic -> adjudicate path as every
-    other file-backed ontology. Kept as a stub so nothing silently re-enables the API."""
-    return {"query": (name or "").strip(), "match_type": "none",
-            "mapped_name": None, "mapped_id": None, "ontology": "GO"}
 
 
 def search_taxonomy(name: str) -> Dict[str, Any]:

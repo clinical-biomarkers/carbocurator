@@ -6,12 +6,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Mapping
 
-_NS_PER_S = 1_000_000_000.0  # nanoseconds -> seconds conversion
-
-# Config-only meta-keys that control project logic but are NOT valid ChatOllama
-# constructor parameters.  Stripped before the kwargs dict is passed to ChatOllama.
-_META_KEYS: frozenset[str] = frozenset({"structured_output"})
-
 
 # ---------------------------------------------------------------------------
 # Exceptions
@@ -25,14 +19,6 @@ class EmptyOllamaResponseError(ValueError):
 # ---------------------------------------------------------------------------
 # Response types
 # ---------------------------------------------------------------------------
-
-
-@dataclass(slots=True)
-class OllamaThinking:
-    """Reasoning payload from a thinking-capable Ollama model."""
-
-    reasoning_content: str | None
-    raw_additional_kwargs: dict[str, Any]
 
 
 @dataclass(slots=True)
@@ -74,23 +60,9 @@ class OllamaInvocationMetadata:
     raw_usage_metadata: dict[str, Any]
 
 
-@dataclass(slots=True)
-class OllamaJSONResponse:
-    """Parsed JSON response with optional reasoning and invocation metadata."""
-
-    payload: dict[str, Any]
-    thinking: OllamaThinking | None
-    invocation_metadata: OllamaInvocationMetadata
-    text: str
-    raw_message: Any
-
-
 # ---------------------------------------------------------------------------
 # Model construction
 # ---------------------------------------------------------------------------
-
-
-_STRIP_FORMAT_LOGGED: set[str] = set()  # one-time log guard per (model_key, model)
 
 
 def _build_chat_kwargs(
@@ -124,22 +96,6 @@ def _build_chat_kwargs(
         kwargs["format"] = format
     if overrides:
         kwargs.update(overrides)
-
-    # MLX policy: strip format entirely when the model opts out of structured output.
-    supports_format = kwargs.get("structured_output", True)
-    if not supports_format and "format" in kwargs:
-        log_key = f"{model_key}:{model_name}"
-        if log_key not in _STRIP_FORMAT_LOGGED:
-            _STRIP_FORMAT_LOGGED.add(log_key)
-            print(
-                f"[ollama] structured_output=false for '{model_key}' ({model_name}); "
-                f"stripping format={kwargs['format']!r} -- MLX runner does not support "
-                f"the format parameter. Relying on prompt instructions + _extract_json."
-            )
-        kwargs.pop("format", None)
-
-    for _mk in _META_KEYS:
-        kwargs.pop(_mk, None)
 
     kwargs = {k: v for k, v in kwargs.items() if v is not None}
     return kwargs
@@ -193,123 +149,6 @@ def _extract_json(text: str) -> dict[str, Any]:
     if not isinstance(obj, dict):
         raise ValueError("Expected a top-level JSON object from ChatOllama.")
     return obj
-
-
-def _parse_response(message: Any) -> OllamaJSONResponse:
-    """Parse a raw ChatOllama message into an OllamaJSONResponse."""
-    content = getattr(message, "content", "")
-    if not isinstance(content, str) or not content.strip():
-        raise EmptyOllamaResponseError("ChatOllama returned an empty message content.")
-    text = content.strip()
-
-    # Thinking / reasoning
-    additional_kwargs = dict(getattr(message, "additional_kwargs", {}) or {})
-    reasoning_content = additional_kwargs.get("reasoning_content")
-    if reasoning_content is not None and not isinstance(reasoning_content, str):
-        reasoning_content = str(reasoning_content)
-    else:
-        reasoning_content = "<empty>"
-    thinking = (
-        OllamaThinking(
-            reasoning_content=reasoning_content,
-            raw_additional_kwargs=additional_kwargs,
-        )
-        if (reasoning_content is not None or additional_kwargs)
-        else None
-    )
-
-    # Invocation metadata
-    response_metadata = dict(getattr(message, "response_metadata", {}) or {})
-    usage_metadata = dict(getattr(message, "usage_metadata", {}) or {})
-
-    def _ns_to_s(value: Any) -> float | None:
-        return float(value) / _NS_PER_S if isinstance(value, (int, float)) else None
-
-    # Durations
-    total_s = _ns_to_s(response_metadata.get("total_duration"))
-    load_s = _ns_to_s(response_metadata.get("load_duration"))
-    prompt_eval_s = _ns_to_s(response_metadata.get("prompt_eval_duration"))
-    eval_s = _ns_to_s(response_metadata.get("eval_duration"))
-
-    thinking_duration_s: float | None = None
-    if all(v is not None for v in (total_s, load_s, prompt_eval_s, eval_s)):
-        thinking_duration_s = max(0.0, total_s - load_s - prompt_eval_s - eval_s)  # type: ignore[operator]
-
-    # Tokens
-    input_tokens = usage_metadata.get("input_tokens")
-    output_tokens = usage_metadata.get("output_tokens")
-    total_tokens = usage_metadata.get("total_tokens")
-    if total_tokens is None and isinstance(input_tokens, int) and isinstance(output_tokens, int):
-        total_tokens = input_tokens + output_tokens
-
-    thinking_tokens: int | None = None
-    thinking_tokens_estimated = False
-    output_token_details = usage_metadata.get("output_token_details") or {}
-    exact_thinking = output_token_details.get("reasoning")
-    if isinstance(exact_thinking, int):
-        thinking_tokens = exact_thinking
-    elif isinstance(reasoning_content, str) and reasoning_content:
-        thinking_tokens = max(1, len(reasoning_content) // 4)
-        thinking_tokens_estimated = True
-
-    invocation_metadata = OllamaInvocationMetadata(
-        model=response_metadata.get("model"),
-        created_at=response_metadata.get("created_at"),
-        done_reason=response_metadata.get("done_reason"),
-        done=response_metadata.get("done"),
-        total_duration_seconds=total_s,
-        load_duration_seconds=load_s,
-        prompt_eval_duration_seconds=prompt_eval_s,
-        thinking_duration_seconds=thinking_duration_s,
-        eval_duration_seconds=eval_s,
-        input_tokens=input_tokens if isinstance(input_tokens, int) else None,
-        thinking_tokens=thinking_tokens,
-        thinking_tokens_estimated=thinking_tokens_estimated,
-        output_tokens=output_tokens if isinstance(output_tokens, int) else None,
-        total_tokens=total_tokens if isinstance(total_tokens, int) else None,
-        raw_response_metadata=response_metadata,
-        raw_usage_metadata=usage_metadata,
-    )
-
-    return OllamaJSONResponse(
-        payload=_extract_json(text),
-        thinking=thinking,
-        invocation_metadata=invocation_metadata,
-        text=text,
-        raw_message=message,
-    )
-
-
-# ---------------------------------------------------------------------------
-# Invocation
-# ---------------------------------------------------------------------------
-
-
-def invoke_json(
-    *,
-    chat_model: Any,
-    system_prompt: str | None,
-    user_prompt: str,
-) -> OllamaJSONResponse:
-    """Invoke a pre-built ChatOllama model and return a parsed JSON response."""
-    messages: list[tuple[str, str]] = []
-    if system_prompt:
-        messages.append(("system", system_prompt))
-    messages.append(("human", user_prompt))
-    return _parse_response(chat_model.invoke(messages))
-
-
-def chat_json(
-    *,
-    config_data: dict[str, Any],
-    model_key: str,
-    system_prompt: str | None,
-    user_prompt: str,
-    overrides: Mapping[str, Any] | None = None,
-) -> OllamaJSONResponse:
-    """Build a ChatOllama model from config, invoke it, and return a parsed JSON response."""
-    chat_model = build_chat_ollama(config_data=config_data, model_key=model_key, overrides=overrides, format="json")
-    return invoke_json(chat_model=chat_model, system_prompt=system_prompt, user_prompt=user_prompt)
 
 
 # ---------------------------------------------------------------------------
