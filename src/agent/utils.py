@@ -666,11 +666,10 @@ def feature_scorer(title: str, abstract: str, metadata: dict) -> Dict[str, any]:
 # N02 — Retrieval & Corpus
 # ======================================================================================
 
-Entrez.email = "you@example.com" ### FIX LATER -> loadenv()
-
-
-if os.getenv("NCBI_API_KEY"):
-    Entrez.api_key = os.getenv("NCBI_API_KEY")
+# The one Entrez configuration for the pipeline (PMC full text and NCBI taxonomy share the module
+# global). NCBI asks for a contact email; set NCBI_EMAIL / NCBI_API_KEY in the environment or .env.
+Entrez.email = os.getenv("NCBI_EMAIL", "glycan.curator@example.com")
+Entrez.api_key = os.getenv("NCBI_API_KEY", None)
 
 def retrieve_pmc_fulltext(pmcid: str) -> dict:
     """

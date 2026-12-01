@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 import requests
 from pathlib import Path
@@ -55,10 +54,8 @@ PROTEIN_ALIASES = _normalize_alias_keys(_PROTEIN_ALIASES_RAW)
 
 
 def _entrez():
-    """Lazily import and configure Bio.Entrez (only the taxonomy path needs it)."""
+    """Bio.Entrez, configured once in utils (email/api key from NCBI_EMAIL / NCBI_API_KEY)."""
     from Bio import Entrez
-    Entrez.email = os.getenv("NCBI_EMAIL", "glycan.curator@example.com")
-    Entrez.api_key = os.getenv("NCBI_API_KEY", None)
     return Entrez
 
 # Wider than the old k=3; short ontology entries mean recall matters more than precision here.
