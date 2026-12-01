@@ -23,7 +23,7 @@ def _has_article_body(section_lengths: Dict[str, Any]) -> bool:
     )
 
 
-# N02 — Full Text Retrieval   # A little messy
+# N02 — Full Text Retrieval
 def node_n02_retrieval(state: AgentState) -> AgentState:
     _print_msg("INFO", "Running N02: Full Text Retrieval")
 
@@ -51,7 +51,7 @@ def node_n02_retrieval(state: AgentState) -> AgentState:
         # Index sentences from corpus_raw
         corpus_indexed = index_corpus(corpus_raw)
 
-        ### Note TO DEVELOPER: Chunking is currently not supported but intended in future versions
+        # "chunked" (> 300k chars) is only a label: it is routed exactly like "fulltext" (no chunking yet).
         section_lengths = count_chars_per_section(corpus_indexed)
         total_chars = sum(v["char"] for v in section_lengths.values())
 

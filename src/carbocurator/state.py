@@ -1,4 +1,10 @@
-# Single-state definition for the LangGraph pipeline
+"""The single state object that flows through the graph (one article per run).
+
+AgentState lists every key, its reducer, the node(s) that WRITE it and who READS it. Reducers decide
+how a node's partial update merges into the state: `operator.or_` shallow-merges dicts (a node
+returning {"flags": {...}} overwrites only the keys it sends), `operator.add` appends lists,
+`add_messages` appends messages.
+"""
 
 import operator
 from typing import Any, Dict, List, Literal, Optional, Sequence, TypedDict, Annotated
@@ -47,14 +53,14 @@ class Screening(TypedDict, total=False):
     confidence: float  # deterministic feature score in [0,1]
 
 class SentenceIndexed(TypedDict, total=False):
-    section_id: str         # matches Section.id
+    section_id: str         # SECTION label of the sentence (e.g. "RESULTS")
     sentence_index: int     # global <S:n> index across entire document
     char_start: int
     char_end: int
     global_index: int       # alias for sentence_index (kept for backwards compatibility)
     locator_key: str        # canonical locator key "<S:n>@SECTION"
 
-# New ver. locator record for corpus_indexed map includes the sentence text itself
+# One sentence of the indexed article (value of corpus_indexed[<S:n>@SECTION])
 class Locator(TypedDict, total=False):
     section: str                 # SECTION label (e.g., "RESULTS")
     subheading: Optional[str]    # lowest-level title if present
@@ -153,54 +159,45 @@ class Tags(TypedDict, total=False):
     lexicon_hits: Optional[Dict[str, int]]  # feature counts, optional
 
 
-# AgentState
-# - For lists: use operator.add (append)
-# - For mappings: use operator.or_ (shallow merge)
-# - For messages: use add_messages
-# - For scalars: last-writer-wins (no reducer annotation)
+# AgentState — key | reducer | written by | read by
 class AgentState(TypedDict, total=False):
-    # IDs & doc
     ids: Annotated[IDs, operator.or_]
+    """processing_id/pmid/pmcid | initial state | N02 (pmcid), N08 (exported)"""
     doc: Annotated[Doc, operator.or_]
-
-    # Flags & provenance
+    """title/abstract/metadata | initial state | N01, N03*, N04*, N06 (title+abstract context), N08"""
     flags: Annotated[Flags, operator.or_]
+    """initial state (defaults), N01 (needs_fulltext), N02 (has_pmcid, can_use_fulltext, text_mode,
+    fulltext_license) | router after N02, N08 (exported verbatim, key order included)"""
     provenance: Annotated[Provenance, operator.or_]
-
-    # Lightweight tags (e.g., lexicon feature counts)
+    """ingest_hash/article_index | initial state | N08"""
     tags: Annotated[Tags, operator.or_]
-
-    # Screening decision (abstract-based)
+    """lexicon_hits (feature_scorer output) | N01 | nobody (kept for debugging; not exported)"""
     screening: Annotated[Screening, operator.or_]
-
-    # Corpus, locators, indices
-    corpus_indexed: Annotated[Dict[str, Locator], operator.or_]  # key: "<S:n>@SECTION"
+    """decision/reason/study_type/flags.needs_fulltext/confidence | N01 | router after N01, N08"""
+    corpus_indexed: Annotated[Dict[str, Locator], operator.or_]
+    """sentence index, key "<S:n>@SECTION" | N02 (full text), N03a (abstract) | N03, N04*, N06, N08"""
     summarized_sections: Annotated[Dict[str, Any], operator.or_]
-
-    # Extraction candidates
+    """section title -> summary text | N03 | N04"""
     candidates: Annotated[Candidates, operator.or_]
-
-    # Ontology-mapped / validated / cleaned
-    mapped: Annotated[Dict[str, List[MappedRelation]], operator.or_]      # {"relations": [...]}
-    validated: Annotated[Dict[str, List[MappedRelation]], operator.or_]   # {"relations": [...]}
-    cleaned: Annotated[Dict[str, List[MappedRelation]], operator.or_]     # {"relations": [...]}
-
-    # Violations (validator rejections, missing evidence)
+    """entities (N03/N03a), relations (N04/N04a) | router after N04*, N05, N08"""
+    mapped: Annotated[Dict[str, List[MappedRelation]], operator.or_]
+    """{"relations": [...]} with ontology ids | N05 | N06, N08 (count)"""
+    validated: Annotated[Dict[str, List[MappedRelation]], operator.or_]
+    """{"relations": [...]} after the validator, before dedup | N06 | N08 (count)"""
+    cleaned: Annotated[Dict[str, List[MappedRelation]], operator.or_]
+    """{"relations": [...]} after dedup | N06 | N08 (exported relations)"""
     violations: Annotated[List[Dict[str, Any]], operator.add]
-
-    # Outputs (paths written by N08; not exported)
+    """REJECTED_BY_VALIDATOR / MISSING_EVIDENCE records | N06 | N08 (violations file)"""
     outputs: Annotated[Dict[str, Any], operator.or_]
-
-    # LangGraph messages
+    """batch file paths of this article | N08 | nobody (returned for callers)"""
     messages: Annotated[Sequence[AnyMessage], add_messages]
+    """warnings/errors; the first one is the seed SystemMessage | most nodes | N08 (errors file, seed dropped)"""
     reasonings: Annotated[Sequence[AnyMessage], add_messages]
-
-    # LLM tool calls + metadata logs
+    """model reasoning traces, "Node_<id>. ..." | every LLM-calling node | N08 (reasonings file)"""
     llm_logs: Annotated[List[LLMLog], operator.add]
-
-    # Which ontology lookup tier answered each resolve, per entity type, e.g.
-    # {"glycan": {"exact": 4, "semantic": 1}, "disease": {"alias": 2}}
+    """node/tool_calls/metadata/truncated per LLM call | every LLM-calling node | N08 (tool_calls, metadata files)"""
     ontology_match_stats: Annotated[Dict[str, Dict[str, int]], operator.or_]
+    """lookup tier per entity type, e.g. {"glycan": {"exact": 4}} | N05 | N08 (runlog)"""
 
 
 # Helpers: minimal factory defaults

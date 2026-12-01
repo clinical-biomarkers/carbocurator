@@ -134,12 +134,12 @@ def _specimen_from_text(text: Optional[str], annotation: Optional[str] = None) -
 
 def node_n06_validate_refine(state: AgentState) -> AgentState:
     """
-    Validate mapped relations against evidence and refine glycan names.
-    
-    1. LLM validates evidence alignment
-    2. Normalizes glycan names
-    3. Splits compound relations into separate biomarkers when appropriate
-    4. Deduplicates final relation list
+    Validate each mapped relation against its evidence (one LLM call per relation), then dedup.
+
+    Validator action per relation: keep | fix (glycan_normalized, missing specimen) | split (one row
+    per split_biomarkers item) | reject (logged as REJECTED_BY_VALIDATOR violation). A relation whose
+    validator reply is empty or unusable is kept unchanged. Rows left without evidence locators are
+    reported as MISSING_EVIDENCE violations (but still exported).
     """
     _print_msg("INFO", "Running N06: Evidence Quality Check And Refinement")
     
@@ -311,7 +311,7 @@ def node_n06_validate_refine(state: AgentState) -> AgentState:
     
     node_output = {
         "validated": {"relations": refined_relations},  # Before dedup, with validation details
-        "cleaned": {"relations": deduped},  # After dedup, ready for scoring
+        "cleaned": {"relations": deduped},  # After dedup; this is what N08 exports
         "violations": new_violations,
     }
     if new_messages:

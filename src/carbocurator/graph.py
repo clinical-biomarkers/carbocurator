@@ -88,7 +88,7 @@ def build_graph(curation_dir: Path):
     graph.add_node("N06_ValidateRefine", node_n06_validate_refine)
     graph.add_node("N08_Exporter", node_n08_exporter_to_run_dir)
 
-    # Edges per plan
+    # Edges
     graph.add_edge(START, "N01_AbstractScreener")
 
     graph.add_conditional_edges(

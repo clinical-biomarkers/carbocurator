@@ -27,7 +27,7 @@ def feature_scorer(title: str, abstract: str, metadata: dict) -> Dict[str, any]:
                     "lectin array", "lectin arrays", "liquid chromatography",
                     "biomarker", "biomarkers"]
     
-    features = {"journal_excl": [], "lexicon_excl": [], "lexicon_incl": [], "doc_len": 1, "score": 0} ###
+    features = {"journal_excl": [], "lexicon_excl": [], "lexicon_incl": [], "doc_len": 1, "score": 0}
     
     # Check journal abbreviation
     journal_abbr = metadata.get("journal_abbr", "")

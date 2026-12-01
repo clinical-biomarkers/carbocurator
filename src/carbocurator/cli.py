@@ -95,11 +95,9 @@ def run_corpus(input_path: Path, curation_dir: Path) -> None:
                 )
 
                 try:
-                    final_state = None
-                    for s in app.stream(agent_state, stream_mode="updates"): # eval: "values", "updates", "debug"
-                        #print(s)
+                    for _ in app.stream(agent_state, stream_mode="updates"):
                         pass
-                        
+
                     _print_msg("INFO", f"Completed processing {processing_id} PMID:{pmid}")
                     processed_count += 1
                     update_curated_status(processing_id, pmid, list_path, "completed", ingest_hash=ingest_hash)

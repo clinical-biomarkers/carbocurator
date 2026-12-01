@@ -120,7 +120,6 @@ def node_n08_exporter(state: AgentState, curation_dir: Path) -> AgentState:
         "pmid": ids.get("pmid"),
         "pmcid": ids.get("pmcid"),
         "title": doc.get("title"),
-        ###"abstract": doc.get("abstract"),
         "screening": {
             "decision": screening.get("decision"),
             "reason": screening.get("reason"),
@@ -292,7 +291,7 @@ def node_n08_exporter(state: AgentState, curation_dir: Path) -> AgentState:
                     "tool_calls": log.get("tool_calls"),
                 }
                 for log in llm_logs
-                if log.get("tool_calls") is not None and log.get("tool_calls") != [] # little sloppy here
+                if log.get("tool_calls") is not None and log.get("tool_calls") != []
             ],
         }
         if tool_calls_record["tool_calls"]:

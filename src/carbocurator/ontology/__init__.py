@@ -1,4 +1,4 @@
-# ontology.py — deterministic ontology resolution.
+# carbocurator.ontology — deterministic ontology resolution.
 #
 # Replaces the previous LLM tool-calling loop (which failed on long, multi-call sessions)
 # with a deterministic resolver: exact/alias lookup first, then semantic (embedding) search
@@ -11,7 +11,7 @@
 #   - Never force a match: an entity that has no equivalent stays unmapped (id = None).
 #   - Type-aware routing: glycan->bGSL, disease->DOID, species->NCBI taxonomy,
 #     tissue/fluid/circulating-cell->UBERON/CL, cell line->Cellosaurus,
-#     single-gene protein->UniProt, protein complex->Complex Portal.
+#     single-gene protein->UniProt, protein complex->GO cellular_component (local term file).
 
 from __future__ import annotations
 
@@ -365,7 +365,7 @@ def looks_like_cell_line(name: Optional[str]) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# API-backed searches (Cellosaurus / UniProt / Complex Portal / NCBI taxonomy)
+# API-backed searches (Cellosaurus / UniProt / NCBI taxonomy)
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------

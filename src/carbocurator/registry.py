@@ -159,8 +159,7 @@ def update_curated_status(processing_id: str, pmid: Optional[str],
     return True
 
 
-# Provided signature by user (keep exact signature & return)
-def validate_schema(json_record: dict, schema: dict) -> str: # Status: okay
+def validate_schema(json_record: dict, schema: dict) -> str:
     """
     Validate `json_record` against `schema` with jsonschema; returns 'valid' or 'invalid'.
 

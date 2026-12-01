@@ -3,7 +3,7 @@ Static alias dicts for high-frequency ontology entities.
 
 Checked BEFORE exact-match dict and vector search so common lookups
 bypass file I/O and embedding entirely.  Values are the full ontology
-entry text — same format as the exact-match dicts in tools.py.
+entry text — same format as the exact-match dicts built in carbocurator.ontology.
 """
 
 # ---------------------------------------------------------------------------
