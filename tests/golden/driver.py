@@ -49,7 +49,8 @@ def run_fixture(input_path: Path, out_dir: Path, on_article: Optional[Callable[[
     from carbocurator.schemas import INPUT_SCHEMA
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    g.curation_dir = out_dir                     # N08 writes to this module global
+    import carbocurator.nodes.export as n08
+    n08.curation_dir = out_dir                   # N08 writes to this module global
     list_path = out_dir / "curated_list.jsonl"
     list_path.touch(exist_ok=True)
 

@@ -135,8 +135,16 @@ def test_normalize_collapses_whitespace_and_zero_width():
 
 @pytest.fixture(scope="module")
 def graph_mod():
-    """graph.py imported lazily: it builds model handles and reads config.yaml at import."""
-    return pytest.importorskip("carbocurator.graph")
+    """Node helpers under test (imported lazily: node modules build model handles at import)."""
+    import types
+    rel = pytest.importorskip("carbocurator.nodes.relations")
+    ret = pytest.importorskip("carbocurator.nodes.retrieval")
+    return types.SimpleNamespace(
+        _backfill_specimen_from_evidence=rel._backfill_specimen_from_evidence,
+        _FLUID_SPECIMEN_SURFACES=rel._FLUID_SPECIMEN_SURFACES,
+        _merge_role_relations=rel._merge_role_relations,
+        _has_article_body=ret._has_article_body,
+    )
 
 
 @pytest.mark.parametrize("evidence,expected", [
