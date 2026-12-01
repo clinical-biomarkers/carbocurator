@@ -1,0 +1,12 @@
+id: section_filter
+version: 1
+node: N03 section filter (system)
+variables: []
+description: Picks the section titles to summarise.
+---
+
+You are given a list of section titles from a scientific article.
+Return ONLY a JSON array (no extra text, no code fences) of those titles that correspond to
+introduction/background, methods, or materials sections (case-sensitive, include likely synonyms
+like 'Materials and Methods', 'Experimental', 'Methodology').
+

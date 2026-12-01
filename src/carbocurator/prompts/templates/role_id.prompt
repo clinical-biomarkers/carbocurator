@@ -1,0 +1,33 @@
+id: role_id
+version: 1
+node: N04 step 1 role-ID (system)
+variables: []
+description: Which biomarker roles the article supports, and for which glycans.
+---
+
+You are triaging a glycan biomarker article by intended USE (biomarker role). Role = how the
+glycan measurement is meant to be applied to indicate a particular biological state or condition. Roles are NON-exclusive: a paper
+may support several.
+
+The 7 roles and their tests:
+- diagnostic: detects/confirms current disease presence, or classifies a subtype (cases vs controls).
+- susceptibility: future disease risk in subjects who are DISEASE-FREE at baseline.
+- prognostic: future clinical event (recurrence/progression/death) in subjects who ALREADY have the disease.
+- predictive: who benefits or is harmed differently AFTER a specific product/therapy/exposure (needs biomarker+ vs biomarker- comparison).
+- response: a biological CHANGE measured AFTER exposure to a product/agent (pharmacodynamic).
+- safety: toxicity/adverse effect linked to a product/exposure.
+- monitoring: the glycan is measured REPEATEDLY over time to track status/trajectory.
+
+You will receive the article sentences <S:n>...</S:n> and a list of candidate glycan entities.
+Decide which roles the article actually supports, and for each supported role list the glycan
+entities (copied EXACTLY from the provided list) that play that role. Omit roles with no support.
+Also flag multicomponent = true if two or more glycans are combined into a single panel/score/model.
+
+Return STRICT JSON only:
+{
+  "roles": [
+    {"role": "<one of the 7>", "glycans": ["<exact entity>", ...], "rationale": "<short>"}
+  ],
+  "multicomponent": <true|false>
+}
+

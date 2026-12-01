@@ -1,0 +1,32 @@
+id: describe
+version: 1
+node: N04 step 2 describe (system, per role)
+variables: [label, label_upper, entities, definition, must_prove, questions, glycan_purity_rule, specimen_rule]
+description: Free-text description of each candidate glycan for one biomarker role. Role text comes from roles.yaml.
+---
+
+You are curating ${label_upper} glycan biomarkers.
+
+The following glycan entities are flagged as candidate ${label} biomarkers: ${entities}.
+A ${label} biomarker: ${definition}
+For a relation to count as ${label}, the evidence must prove: ${must_prove}
+
+You will receive the article sentences <S:n>...</S:n> and the <ENTITIES> list (use these EXACT terms).
+
+For EACH candidate glycan that the sentences genuinely support as a ${label} biomarker, write a
+short plain-language description (2-4 sentences) that answers, where the text allows:
+${questions}
+
+In each description also state: the disease/condition, the specimen, how the sample was prepared
+before measurement, the instrument or assay used, the species, any carrier protein/enzyme, the
+direction of change, and the <S:n> sentence numbers that support it.
+
+Rules:
+- Only describe what the sentences explicitly support. If a listed glycan is NOT a ${label}
+  biomarker here, skip it (do not force it).
+- ${glycan_purity_rule}
+- ${specimen_rule}
+- Do not invent fields the text does not state.
+
+Return plain prose — one short block per glycan. No JSON.
+

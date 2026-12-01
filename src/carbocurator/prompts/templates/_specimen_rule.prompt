@@ -1,0 +1,7 @@
+id: _specimen_rule
+version: 1
+node: partial (describe, structure)
+variables: []
+description: Rule text inserted as ${specimen_rule}.
+---
+specimen must be a tissue / organ / body fluid / cell / cell line, and must be a NON-disease anatomical term (full form preferred: "cerebrospinal fluid" not "CSF"). If the source is named as a disease tissue, record the nearest non-disease term and put the disease part in specimen_annotation ("breast tumor" -> specimen "breast", specimen_annotation "tumor"; a bare "tumor" -> specimen "tissue", specimen_annotation "tumor"). Replace assay carriers with the actual tissue ("tissue microarray" -> the specific organ, e.g. "pancreas").

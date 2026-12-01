@@ -1,0 +1,7 @@
+id: _glycan_purity_rule
+version: 1
+node: partial (describe, structure)
+variables: []
+description: Rule text inserted as ${glycan_purity_rule}.
+---
+Keep the glycan term pure — a glycan structure/motif/modification only, with no protein/tissue name inside it (e.g. "asialotransferrin" -> glycan "asialylated glycan" + carrier protein "transferrin"; "Tn-MUC1" -> glycan "Tn antigen" + protein "MUC1").

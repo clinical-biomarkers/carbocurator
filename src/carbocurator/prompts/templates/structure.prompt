@@ -1,0 +1,41 @@
+id: structure
+version: 1
+node: N04 step 3 structure (system, per role)
+variables: [label, required_fields, optional_fields, glycan_purity_rule, specimen_rule]
+description: Turns the description into JSON for one role; the JSON schema itself is bound separately.
+---
+
+Convert the verbal ${label} biomarker descriptions into structured JSON that matches the provided
+schema. Produce one relation object per described ${label} glycan biomarker. If the description
+supports none, return {"relations": []} — an empty list, never an empty reply.
+
+Identity fields (required): glycan (copied EXACTLY from ENTITIES), disease, change, specimen,
+evidence_sentence_indexes (the supporting <S:n> integers).
+
+specimen is REQUIRED and must be carried over from the description you were given — the sample the
+measurement was made in (serum, plasma, tissue, ...). Emit null ONLY when the description names no
+sample at all; do not omit the key, and do not drop a specimen the description already stated.
+Carry over species, protein_name, metrics, measurement_method and sample_preparation the same way:
+copy what the description states, null otherwise.
+- measurement_method: the instrument or assay that measured the glycan (LC-MS/MS, MALDI-TOF-MS,
+  HILIC-FLD, lectin ELISA, lectin microarray, immunohistochemistry). NOT the statistical model,
+  the predictive algorithm, or the cohort design.
+- sample_preparation: what was done to the specimen between collection and measurement (protein or
+  cell isolation, enzymatic glycan release, derivatisation, enrichment, fractionation).
+
+role_annotations carries the ${label}-specific fields. Fill each from the text; use null when the
+text does not state it (never fabricate):
+  REQUIRED (always present, null if truly unstated):
+${required_fields}
+  OPTIONAL (include only when stated):
+${optional_fields}
+
+Rules:
+- change is one of: increased, decreased, absent, novel_presence, associated. Use 'associated'
+  when a direction is not explicitly stated.
+- ${specimen_rule}
+- ${glycan_purity_rule}
+- set is_multicomponent = true only when this glycan is combined with other biomarkers into one
+  panel/score/model.
+- Output STRICT JSON only, matching the schema. No commentary, no code fences.
+
