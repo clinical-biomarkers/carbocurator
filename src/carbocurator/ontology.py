@@ -24,9 +24,9 @@ from langchain_core.documents import Document
 from langchain_chroma import Chroma
 from dotenv import load_dotenv
 
-from adapters.chroma import build_ollama_embeddings
-from utils import normalize_lookup_key
-from aliases import (
+from carbocurator.adapters.chroma import build_ollama_embeddings
+from carbocurator.utils import normalize_lookup_key
+from carbocurator.aliases import (
     DISEASE_ALIASES as _DISEASE_ALIASES_RAW,
     SPECIES_ALIASES as _SPECIES_ALIASES_RAW,
     SPECIMEN_ALIASES as _SPECIMEN_ALIASES_RAW,

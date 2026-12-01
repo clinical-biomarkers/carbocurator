@@ -22,10 +22,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
 CURATION_DIR = ROOT / "data" / "processed" / "curation"
-AGENT_DIR = ROOT / "src" / "agent"
-sys.path.insert(0, str(AGENT_DIR))
+sys.path.insert(0, str(ROOT / "src"))  # or: pip install -e .
 
-from roles import ROLE_SPECS, ROLE_LIST  # noqa: E402
+from carbocurator.roles import ROLE_SPECS, ROLE_LIST  # noqa: E402
 
 # Specimen words used only to estimate how many missing specimens were recoverable from the
 # evidence text. Diagnostic aid for this report — the pipeline itself does not use this list.

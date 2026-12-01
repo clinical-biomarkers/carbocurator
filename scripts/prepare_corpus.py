@@ -161,8 +161,8 @@ def main() -> None:
         print(f"PMCID present on {n}/{len(records)} records ({n / max(len(records), 1):.1%})")
 
     # validate against the real schema before writing, so failures surface here not mid-run
-    sys.path.insert(0, str(ROOT / "src" / "agent"))
-    from schemas import INPUT_SCHEMA
+    sys.path.insert(0, str(ROOT / "src"))  # or: pip install -e .
+    from carbocurator.schemas import INPUT_SCHEMA
     import jsonschema
     bad = 0
     for r in records:

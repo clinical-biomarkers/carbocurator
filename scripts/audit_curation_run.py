@@ -32,11 +32,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
 CURATION = ROOT / "data" / "processed" / "curation"
-sys.path.insert(0, str(ROOT / "src" / "agent"))
+sys.path.insert(0, str(ROOT / "src"))  # or: pip install -e .
 
-from roles import ROLE_SPECS, ROLE_LIST            # noqa: E402
-from schemas import build_structure_schema          # noqa: E402
-from utils import normalize_lookup_key              # noqa: E402
+from carbocurator.roles import ROLE_SPECS, ROLE_LIST            # noqa: E402
+from carbocurator.schemas import build_structure_schema          # noqa: E402
+from carbocurator.utils import normalize_lookup_key              # noqa: E402
 
 WORKSPACE = ROOT / "data" / "workspace"
 FAILS: list[str] = []

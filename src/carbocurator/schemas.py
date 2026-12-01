@@ -89,7 +89,7 @@ INPUT_SCHEMA = {
 # is silent — the required-field *enforcement* happens at role-ID gating and at the
 # role-aware validator (N06), not by making the grammar reject nulls.
 
-from roles import ROLE_SPECS, canonical_role  # noqa: E402
+from carbocurator.roles import ROLE_SPECS, canonical_role  # noqa: E402
 
 
 def _nullable_string(description: str) -> dict:
@@ -301,7 +301,7 @@ def build_adjudication_schema() -> dict:
 
 # Compact schema for the role-identification step (which roles are present + their glycans).
 def build_role_id_schema() -> dict:
-    from roles import ROLE_LIST
+    from carbocurator.roles import ROLE_LIST
     return {
         "type": "object",
         "properties": {

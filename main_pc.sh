@@ -18,7 +18,8 @@ echo " Start Time:     $(date +%T)"
 ###################################################
 ollama serve > ollama.log 2>&1 & disown
 
-python -u src/agent/graph.py
+export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"   # or: pip install -e .
+python -u -m carbocurator.graph
 
 #pkill ollama
 ###################################################

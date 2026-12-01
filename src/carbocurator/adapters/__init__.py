@@ -1,4 +1,4 @@
-from adapters.ollama import (
+from carbocurator.adapters.ollama import (
     EmptyOllamaResponseError,
     OllamaInvocationMetadata,
     build_chat_ollama,
@@ -6,7 +6,7 @@ from adapters.ollama import (
     _extract_json,
 )
 
-from adapters.chroma import build_ollama_embeddings
+from carbocurator.adapters.chroma import build_ollama_embeddings
 
 __all__ = [
     "EmptyOllamaResponseError",

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "carbocurator"
+version = "0.1.0"
+description = "LangGraph pipeline that curates glycan disease biomarkers from PubMed/PMC articles"
+readme = "README.md"
+requires-python = ">=3.10"
+# Same as requirements.txt, plus jsonschema which the pipeline already imported.
+dependencies = [
+    "PyYAML>=6.0.3",
+    "lxml>=6.0.2",
+    "langgraph>=1.0.3",
+    "langchain-core>=1.0.4",
+    "langchain-ollama>=1.0.0",
+    "langchain-openai>=1.0.3",
+    "langchain-chroma>=1.0.0",
+    "python-dotenv>=1.2.1",
+    "biopython>=1.86",
+    "jsonschema",
+]
+
+[project.optional-dependencies]
+scripts = ["tqdm"]          # scripts/fetch_abstracts.py
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+carbocurator = ["**/*.yaml", "**/*.prompt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

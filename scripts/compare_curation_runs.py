@@ -18,9 +18,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
 CURATION_DIR = ROOT / "data" / "processed" / "curation"
-sys.path.insert(0, str(ROOT / "src" / "agent"))
+sys.path.insert(0, str(ROOT / "src"))  # or: pip install -e .
 
-from roles import ROLE_SPECS  # noqa: E402
+from carbocurator.roles import ROLE_SPECS  # noqa: E402
 
 
 def load(run: str):

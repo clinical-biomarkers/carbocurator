@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sys
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -44,20 +43,17 @@ def check_vectorstores() -> Optional[str]:
 
 def run_fixture(input_path: Path, out_dir: Path, on_article: Optional[Callable[[dict], None]] = None) -> None:
     """Process every line of `input_path`, writing the batch files into `out_dir`."""
-    src = REPO / "src" / "agent"
-    if str(src) not in sys.path:
-        sys.path.insert(0, str(src))
-    import graph as g  # noqa: E402  (import-time side effects of the pre-refactor layout)
-    from utils import (line_hash_check, validate_schema, build_agent_state_from_input_obj,
-                       update_curated_status)
-    from schemas import INPUT_SCHEMA
+    import carbocurator.graph as g  # import-time side effects: config, models, diagram
+    from carbocurator.utils import (line_hash_check, validate_schema, build_agent_state_from_input_obj,
+                                    update_curated_status)
+    from carbocurator.schemas import INPUT_SCHEMA
 
     out_dir.mkdir(parents=True, exist_ok=True)
     g.curation_dir = out_dir                     # N08 writes to this module global
     list_path = out_dir / "curated_list.jsonl"
     list_path.touch(exist_ok=True)
 
-    # Mirrors the `if __name__ == "__main__"` loop of src/agent/graph.py.
+    # Mirrors the `if __name__ == "__main__"` loop of src/carbocurator/graph.py.
     with open(input_path, "r", encoding="utf-8") as inputf:
         for current_line, line in enumerate(inputf, start=1):
             input_json = json.loads(line)

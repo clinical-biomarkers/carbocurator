@@ -50,6 +50,7 @@ delete and rebuild it).
 | 3 | Deleted approved scripts and LangGraph-template tests (rows marked 3) | nothing references them |
 | 4 | One Entrez configuration (utils): email from $NCBI_EMAIL (default glycan.curator@example.com), key from $NCBI_API_KEY; ontology no longer re-sets the global | approved; only the contact email NCBI sees for PMC fetches changes (was the placeholder you@example.com until the first taxonomy lookup). Golden unchanged |
 | 5 | scripts/fetch_abstracts.py: repo root is `parents[1]`, not `parents[2]` | approved script bug fix: it wrote to <parent of repo>/data/raw/abstracts/. Pipeline untouched |
+| 6 | Moved src/agent → src/carbocurator (installable package, pyproject.toml); bare imports → `carbocurator.*`; run command `python -u -m carbocurator.graph` in main_pc.sh / main_slurm.sh (PYTHONPATH=src, or pip install -e .); tests/conftest.py puts src/ on sys.path; scripts import the package; jsonschema added to requirements | pure move + import rewrites; golden + snapshots unchanged |
 
 ## Deletions
 | commit | item | evidence |

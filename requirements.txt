@@ -9,3 +9,4 @@ langchain-chroma>=1.0.0
 python-dotenv>=1.2.1
 
 biopython>=1.86
+jsonschema

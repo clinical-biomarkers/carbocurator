@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """build_bgsl_terms.py — turn a bGSL text-mining release TSV into the flat term file
-that `src/agent/ontology.py` loads and embeds into the bGSL vector store.
+that `src/carbocurator/ontology.py` loads and embeds into the bGSL vector store.
 
 bGSL (Biomarker Glycan Structure Lexicon) supersedes the retired GSD naming; the
 glycan resource, its term file and its Chroma store all use `bgsl` now.

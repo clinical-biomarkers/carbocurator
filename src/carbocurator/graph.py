@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 from langgraph.graph import StateGraph, START, END
 from langchain_core.messages import BaseMessage, SystemMessage, HumanMessage, AIMessage
 
-from adapters.ollama import build_chat_ollama
+from carbocurator.adapters.ollama import build_chat_ollama
 
 load_dotenv()
 
@@ -21,10 +21,10 @@ with open(config_path, "r") as f:
     config_data = yaml.safe_load(f)
 
 # STATE
-from states import AgentState
+from carbocurator.states import AgentState
 
 # PROMPTS
-from prompts import (
+from carbocurator.prompts import (
     SCREENING_SYS_PROMPT, NER_ASSIST_SYS_PROMPT,
     ROLE_ID_SYS_PROMPT, ONTOLOGY_ADJUDICATE_SYS_PROMPT,
     VALIDATION_SYS_PROMPT, SUMMARIZER_SYS_PROMPT, SECTION_FILTER_SYS_PROMPT,
@@ -32,7 +32,7 @@ from prompts import (
 )
 
 # ROLES
-from roles import canonical_role, ROLE_SPECS, ROLE_LIST
+from carbocurator.roles import canonical_role, ROLE_SPECS, ROLE_LIST
 
 
 def _role_required_evidence(roles: List[str]) -> str:
@@ -47,17 +47,17 @@ def _role_required_evidence(roles: List[str]) -> str:
     return " | ".join(parts) if parts else "(no role assigned)"
 
 # SCHEMAS
-from schemas import (
+from carbocurator.schemas import (
     INPUT_SCHEMA, build_structure_schema, build_role_id_schema,
     build_ner_schema, build_screening_schema, build_validation_schema,
     build_section_filter_schema, build_adjudication_schema,
 )
 
 # ONTOLOGY (deterministic resolvers; no LLM tool-calling)
-import ontology as onto
+from carbocurator import ontology as onto
 
 # UTILS (deterministic, non-LLM helpers)
-from utils import (
+from carbocurator.utils import (
     # Preprocessing
     line_hash_check,
     validate_schema,

@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from langchain_core.messages import AIMessage, BaseMessage
 
-from states import (  # type: ignore
+from carbocurator.states import (  # type: ignore
     AgentState,
 )
 
@@ -199,7 +199,7 @@ def validate_schema(json_record: dict, schema: dict) -> str: # Status: okay
 # LLM + logging helpers (shared by graph nodes)
 # ======================================================================================
 
-from adapters.ollama import (
+from carbocurator.adapters.ollama import (
     OllamaInvocationMetadata,
     _extract_json,
     log_invocation_metadata,
@@ -579,7 +579,7 @@ def build_agent_state_from_input_obj(obj: dict, ingest_hash: str, article_index:
     AgentState
         A minimally seeded AgentState. (Delegates to state.build_agent_state_from_input)
     """
-    from states import build_agent_state_from_input  # lazy import
+    from carbocurator.states import build_agent_state_from_input  # lazy import
 
     return build_agent_state_from_input(
         processing_id=obj.get("processing_id", ""),

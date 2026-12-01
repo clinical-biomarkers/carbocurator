@@ -1,20 +1,11 @@
 """Collect prompts, role specs and grammar schemas from whatever the code currently is."""
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
-REPO = Path(__file__).resolve().parents[2]
 SAMPLE_ENTITIES = ["sialyl Lewis x", "core fucose"]
 
 
 def collect() -> dict:
-    src = REPO / "src" / "agent"
-    if str(src) not in sys.path:
-        sys.path.insert(0, str(src))
-    import prompts
-    import roles
-    import schemas
+    from carbocurator import prompts, roles, schemas
 
     static = {name: getattr(prompts, name) for name in (
         "SCREENING_SYS_PROMPT", "NER_ASSIST_SYS_PROMPT", "SECTION_FILTER_SYS_PROMPT", "SUMMARIZER_SYS_PROMPT",

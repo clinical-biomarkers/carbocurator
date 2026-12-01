@@ -6,20 +6,11 @@ previously corrupted JSON when normalization ran before parsing.
 """
 
 import json
-import sys
-from pathlib import Path
 
 import jsonschema
 import pytest
 
-# Flat module layout: src/agent modules import each other by bare name.
-AGENT_DIR = Path(__file__).resolve().parents[2] / "src" / "agent"
-sys.path.insert(0, str(AGENT_DIR))
-
-import roles  # noqa: E402
-import schemas  # noqa: E402
-import ontology  # noqa: E402
-import utils  # noqa: E402
+from carbocurator import roles, schemas, ontology, utils
 
 
 # --------------------------------------------------------------------------- roles / schemas
@@ -145,7 +136,7 @@ def test_normalize_collapses_whitespace_and_zero_width():
 @pytest.fixture(scope="module")
 def graph_mod():
     """graph.py imported lazily: it builds model handles and reads config.yaml at import."""
-    return pytest.importorskip("graph")
+    return pytest.importorskip("carbocurator.graph")
 
 
 @pytest.mark.parametrize("evidence,expected", [
@@ -271,7 +262,7 @@ def test_every_prompt_named_field_is_required_but_nullable():
 def test_structure_prompt_instructs_every_carried_field():
     # The triad: a field in the schema the prompt never names comes back empty (that is exactly
     # how species/protein/metrics were 0% before). Anything carried must be named in the prompt.
-    import prompts
+    from carbocurator import prompts
     for role in roles.ROLE_LIST:
         text = prompts.build_structure_prompt(role)
         for key in ("specimen", "specimen_annotation", "sample_preparation",
@@ -281,20 +272,20 @@ def test_structure_prompt_instructs_every_carried_field():
 
 def test_describe_prompt_asks_for_the_new_fields():
     # The structure step only ever sees the description, so the describe step has to elicit them.
-    import prompts
+    from carbocurator import prompts
     text = prompts.build_describe_prompt("diagnostic", ["Lewis x"])
     assert "how the sample was prepared" in text
     assert "instrument or assay" in text
 
 
 def test_validator_prompt_covers_panel_membership():
-    import prompts
+    from carbocurator import prompts
     assert "is_multicomponent" in prompts.VALIDATION_SYS_PROMPT
     assert "ONE COMPONENT" in prompts.VALIDATION_SYS_PROMPT
 
 
 def test_ner_prompt_carries_the_n_glycomics_rule():
-    import prompts
+    from carbocurator import prompts
     assert "<descriptor> N-glycan" in prompts.NER_ASSIST_SYS_PROMPT
 
 
