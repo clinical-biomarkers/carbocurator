@@ -1,6 +1,18 @@
-# Dependencies: Biopython
-# Note: Set your NCBI API key in the environment variable NCBI_API_KEY for higher rate limits.
+"""Fetch PubMed PMIDs and abstracts for the search `term` set in the parameters block of this file.
 
+Queries NCBI (network) and OVERWRITES, in data/raw/abstracts/:
+  translation.txt   PubMed's translation of the search term
+  pmids.txt         every matching PMID
+  abstracts.jsonl   one record per article (processing_id, pmid, pmcid, title, abstract, MeSH, ...)
+
+The term, year range and batch size are edited in this file; the script takes no options.
+Set NCBI_API_KEY in the environment for higher rate limits.
+
+Usage:  python scripts/fetch_abstracts.py
+"""
+# Dependencies: Biopython
+
+import argparse
 from Bio import Entrez
 from datetime import datetime
 import time
@@ -194,6 +206,9 @@ def extract_fields(article):
 
 
 if __name__ == "__main__":
+    # Parse before any network call: --help (or a stray argument) must not start a fetch.
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
+
     # Resolve end year
     if end_year == "current":
         end_year = datetime.now().year
