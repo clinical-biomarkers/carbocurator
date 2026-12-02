@@ -105,18 +105,23 @@ ollama pull mxbai-embed-large:335m
 ollama list
 ```
 
-3. Create and activate a Python environment:
+3. Create and activate a virtual environment in the repo (`.venv/`, git-ignored) with Python 3.12:
 
 ```sh
-conda create --name gly_env python=3.12
-conda activate gly_env
+python3.12 -m venv .venv          # or, without a system 3.12: uv venv --seed --python 3.12 .venv
+source .venv/bin/activate
 ```
 
-4. Install Python dependencies:
+4. Install the package and its dependencies at the pinned versions:
 
 ```sh
-python -m pip install -e .        # or: python -m pip install -r requirements.txt and PYTHONPATH=src
+python -m pip install -e ".[test,scripts]" -c constraints.txt
 ```
+
+`constraints.txt` pins every package to the version the golden recordings were made with. Without it pip
+takes the newest releases allowed by `pyproject.toml`, and a different langchain-ollama changes the exact
+request sent to Ollama, so the golden replay test fails even though the code is unchanged. Every command
+below assumes the `.venv` is active (or call `.venv/bin/python` directly).
 
 5. Configure runtime settings in `config.yaml`.
 
@@ -472,6 +477,8 @@ python -m pytest            # offline: unit tests, prompt/role/schema snapshots,
   real graph with every model/API call replayed from a cassette, and all exported files are compared
   field by field. Recording real replies on a GPU machine is described in `REFACTOR_NOTES.md`.
   A cassette is tied to the client library versions it was recorded with (stored in its `libraries`
-  block; the scripted one needs langchain-ollama 1.1.0). A replay miss prints any version difference.
+  block; both recordings need langchain-ollama 1.1.0, as pinned in `constraints.txt`). A replay miss
+  prints any version difference. When upgrading a pinned library, re-record (`REFACTOR_NOTES.md`) and
+  regenerate `constraints.txt` from `pip list --format=freeze` in the same commit.
 - **Model layer**: `carbocurator.llm` imports nothing else from the package and can be reused alone.
 - Refactor history and every deletion with its evidence: `REFACTOR_NOTES.md`.

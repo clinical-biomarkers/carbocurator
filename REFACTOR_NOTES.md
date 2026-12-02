@@ -21,7 +21,8 @@ model parameters, node order and every exported JSON file stay byte-identical. B
 
 ### Recording real replies (GPU machine)
 The harness drives both layouts (`tests/golden/driver.py`), so record on the untouched baseline and
-replay on main. From the main checkout, with `ollama serve` running and network access:
+replay on main. From the main checkout, with the `.venv` active (README, Setup), `ollama serve` running
+and network access:
 ```
 git worktree add ../carbocurator-baseline e0c4678
 rm -rf ../carbocurator-baseline/tests && cp -R tests ../carbocurator-baseline/tests
@@ -53,9 +54,10 @@ delete and rebuild it).
 - `tags.lexicon_hits` (N01) is written but never read or exported.
 - The scripted cassette is tied to the client library versions it was recorded with (now stored under
   `libraries` in cassette.json): langchain-ollama 1.1.0 / langchain-core 1.3.0 / ollama 0.6.1 /
-  langgraph 1.0.7 (conda env `gly_env` on this Mac; 107 tests pass there). Under anaconda base
-  (langchain-ollama 1.0.1) every LLM request misses because 1.0.1 does not send `logprobs`/`top_logprobs`;
-  the miss report now prints the version difference. Record and replay in the same environment.
+  langgraph 1.0.7, all pinned in `constraints.txt` (commit 26; the project now uses a repo `.venv`
+  instead of the conda env `gly_env` it was first verified in). Under anaconda base (langchain-ollama
+  1.0.1) every LLM request misses because 1.0.1 does not send `logprobs`/`top_logprobs`; the miss report
+  prints the version difference. Record and replay in the same environment.
 
 ## Commit log
 | commit | what moved / changed | why / evidence |
@@ -86,6 +88,7 @@ delete and rebuild it).
 | 23 | scripts/audit_curation_run.py: the check its docstring promises ("no field asked for that the export drops") now runs. `SCHEMA_FIELD_EXPORTED_AS` maps each structure-schema field to where N07/N08 put it (e.g. change -> direction, specimen_annotation -> specimen.annotation); the audit fails on a schema field (any role, via the previously unused `ROLE_LIST`) with no mapping, and counts relations missing a mapped field | approved. Before: `schema_props` was computed and never used (pyflakes). Verified: golden expected output passes; a copy with sample_preparation and specimen.annotation removed fails with exactly those two; on the 4787 per-role run (older code) it reports measurement_method/sample_preparation/specimen.annotation absent from all 1256 relations, consistent with the existing required-key check; every other audit line unchanged on both real runs |
 | 24 | registry.py: `datetime.utcnow()` (deprecated, 18 test warnings) -> `datetime.now(timezone.utc).replace(tzinfo=None)` at its 2 call sites | approved. Same naive ISO string (no `+00:00`), so curated_list.jsonl timestamps keep their format: checked on a fixed instant (identical strings) and on live calls (both naive). The golden test normalises these timestamps, so it cannot prove this by itself. 109 passed, 0 warnings |
 | 25 | Added tests/fixtures/golden/live: real gpt-oss:20b replies recorded on the baseline (e0c4678) | tests only. `pytest tests/golden -v`: live PASSED, scripted PASSED (all 61 live request keys hit, none unused, outputs identical field by field and byte by byte); full suite 110 passed |
+| 26 | Environment: repo `.venv` (Python 3.12) replaces the conda env; constraints.txt pins all 107 packages to the versions the golden recordings were made with (taken from gly_env); README Setup and Development updated; main_pc.sh activates `.venv` (main_slurm.sh left as is: the cluster needs its own .venv) | approved. A fresh venv built only from README steps + constraints.txt reproduces the package set exactly and passes the suite (110 passed, both golden replays) |
 
 ## Deletions
 | commit | item | evidence |

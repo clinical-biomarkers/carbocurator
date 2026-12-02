@@ -6,7 +6,8 @@ export OLLAMA_KEEP_ALIVE=30m
 export OLLAMA_CONTEXT_LENGTH=20000
 #export OLLAMA_KV_CACHE_TYPE=q8_0
 
-# Set conda environment
+# Python environment: the repo's .venv (see README, Setup)
+source .venv/bin/activate
 
 
 ###################################################
