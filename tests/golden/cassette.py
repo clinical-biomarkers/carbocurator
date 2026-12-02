@@ -21,6 +21,10 @@ Modes
   ``replay``   - replies come only from the cassette. A miss raises ``CassetteMiss`` (a BaseException,
                  so the pipeline's ``except Exception`` blocks cannot swallow it) and is listed in
                  ``Cassette.misses`` with the nearest recorded request for diagnosis.
+
+The request ChatOllama builds depends on the installed langchain-ollama (1.1.0 adds ``logprobs`` and
+``top_logprobs``; 1.0.1 does not), so a cassette is tied to the client library versions it was recorded
+with. ``save`` stores them under ``libraries``; a miss report shows them next to the installed ones.
 """
 from __future__ import annotations
 
@@ -31,10 +35,24 @@ import inspect
 import io
 import json
 from pathlib import Path
+from importlib import metadata
 from typing import Any, Callable, Dict, List, Optional
 
 # Hosts that must fail fast in every mode without being recorded (graph diagram rendering).
 _FAIL_FAST_HOSTS = ("mermaid.ink",)
+
+# Distributions whose version can change the recorded request or the replayed run.
+_TRACKED_LIBRARIES = ("langchain-ollama", "langchain-core", "ollama", "langgraph", "langchain-chroma")
+
+
+def library_versions() -> Dict[str, Optional[str]]:
+    versions: Dict[str, Optional[str]] = {}
+    for name in _TRACKED_LIBRARIES:
+        try:
+            versions[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            versions[name] = None
+    return versions
 
 
 class CassetteMiss(BaseException):
@@ -60,9 +78,11 @@ class Cassette:
         self.order: List[str] = []
         self.misses: List[Dict[str, Any]] = []
         self.used: set = set()
+        self.recorded_libraries: Optional[Dict[str, Optional[str]]] = None
         if mode == "replay":
             data = json.loads(self.path.read_text(encoding="utf-8"))
             self.entries = data["entries"]
+            self.recorded_libraries = data.get("libraries")
 
     # ------------------------------------------------------------------ core
     def handle(self, kind: str, request: Any, live_call: Callable[[], Any],
@@ -86,7 +106,8 @@ class Cassette:
     def save(self, path: Optional[Path] = None) -> None:
         path = Path(path or self.path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        data = {"mode_recorded": self.mode, "entries": {k: self.entries[k] for k in self.order}}
+        data = {"mode_recorded": self.mode, "libraries": library_versions(),
+                "entries": {k: self.entries[k] for k in self.order}}
         path.write_text(json.dumps(data, ensure_ascii=False, indent=1, default=str) + "\n", encoding="utf-8")
 
     def _nearest(self, kind: str, request: Any) -> str:
@@ -108,7 +129,20 @@ class Cassette:
         out = []
         for m in self.misses:
             out.append(f"--- MISS {m['kind']}\n{m['nearest'][:6000]}")
+        if self.misses:
+            out.append(self.library_report())
         return "\n".join(out)
+
+    def library_report(self) -> str:
+        """Recorded vs installed client library versions; a mismatch can explain a miss."""
+        installed = library_versions()
+        if self.recorded_libraries is None:
+            return "libraries: not stored in this cassette; installed " + _dump(installed)
+        differ = {k: {"recorded": self.recorded_libraries.get(k), "installed": v}
+                  for k, v in installed.items() if self.recorded_libraries.get(k) != v}
+        if not differ:
+            return "libraries: same versions as the recording"
+        return "libraries differ from the recording (may explain the misses): " + _dump(differ)
 
 
 # ---------------------------------------------------------------------- reply objects

@@ -40,10 +40,9 @@ delete and rebuild it).
 - Truncation retry: `invoke_and_parse` re-invokes with `model.bind(temperature=0.7)`. With the installed
   langchain-ollama 1.1.0 / ollama 0.6.2, `ChatOllama._chat_params` forwards bound kwargs as top-level
   arguments of `ollama.Client.chat`, which has no `temperature` parameter, so the retry raises TypeError
-  and the original truncated reply is always kept. Confirmed locally; check the GPU box's versions.
+  and the original truncated reply is always kept. Confirmed locally (ollama 0.6.1: `temperature` is not
+  in `inspect.signature(ollama.Client.chat)`); check the GPU box's versions.
 - `extra: {}` under every `ollama_params` entry in config.yaml is not a ChatOllama field and is dropped.
-- `tests/unit_tests/test_roles.py`: 2 tests fail on this Mac only because the local chromadb 1.0.20 cannot
-  open the synced vector stores (Rust panic). Not a code issue.
 - The pipeline imports `jsonschema`, which was missing from requirements.txt.
 - N03 vs N03a entity defaults differ (None vs "whole_structure"/"other"/"") and only N03 strips whitespace
   before deduplicating; now explicit in `nodes/ner.py` (`_FULLTEXT_DEFAULTS` / `_ABSTRACT_DEFAULTS`). Intended?
@@ -51,7 +50,11 @@ delete and rebuild it).
 - scripts/audit_curation_run.py computes `schema_props` and then never uses it, so the check its comment
   describes ("export must carry exactly the fields the schema defines") does not run; `ROLE_LIST` is imported
   unused. Script left as is.
-- Golden replay was run on this Mac with langgraph 0.4.8 / langchain-core 1.6.0 / langchain-ollama 1.1.0.
+- The scripted cassette is tied to the client library versions it was recorded with (now stored under
+  `libraries` in cassette.json): langchain-ollama 1.1.0 / langchain-core 1.3.0 / ollama 0.6.1 /
+  langgraph 1.0.7 (conda env `gly_env` on this Mac; 107 tests pass there). Under anaconda base
+  (langchain-ollama 1.0.1) every LLM request misses because 1.0.1 does not send `logprobs`/`top_logprobs`;
+  the miss report now prints the version difference. Record and replay in the same environment.
 
 ## Commit log
 | commit | what moved / changed | why / evidence |
@@ -75,6 +78,7 @@ delete and rebuild it).
 | 16 | README: new run commands, package layout, embedding model name (code uses mxbai-embed-large:335m, README said bge-large), removed the retired `negated_or_hedged` field and the missing `biomarker.md` reference, Development section; doc/per_role_design.md: N07 → N08, historical file names flagged | docs only |
 | 17 | Golden driver clears the ontology module caches before and after a replay, so cached fake vector stores cannot leak into other tests (they had been making 2 environment-dependent unit tests pass spuriously) | tests only |
 | 18 | Golden driver also runs the baseline (src/agent) layout, so recordings are made on e0c4678 and replayed on main; recording steps updated | verified: scripted re-record on a baseline worktree = same 49 request keys, zero output diffs |
+| 19 | Cassettes store the client library versions (`libraries`); a replay miss prints recorded vs installed versions; driver puts src/ on sys.path so `python -m tests.golden.record` also works on main; scripted cassette stamped with its versions | tests only. Stamp evidence: scripted re-record on main in gly_env = identical 49 entries (order included) and byte-identical expected outputs; the only cassette diff is the added `libraries` block |
 
 ## Deletions
 | commit | item | evidence |

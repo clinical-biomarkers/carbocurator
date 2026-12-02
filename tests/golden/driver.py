@@ -6,6 +6,7 @@ updated (and only it) when the package layout changes; the cassette and expected
 from __future__ import annotations
 
 import hashlib
+import sys
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -48,6 +49,9 @@ def run_fixture(input_path: Path, out_dir: Path, on_article: Optional[Callable[[
     """
     if not (REPO / "src" / "carbocurator" / "cli.py").exists():
         return _run_baseline_layout(input_path, out_dir, on_article)
+    src = REPO / "src"   # as tests/conftest.py does, so `python -m tests.golden.record` works on main
+    if str(src) not in sys.path:
+        sys.path.insert(0, str(src))
     from carbocurator import cli
 
     original = cli.build_agent_state_from_input_obj
