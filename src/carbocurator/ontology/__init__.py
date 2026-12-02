@@ -54,7 +54,7 @@ PROTEIN_ALIASES = _normalize_alias_keys(_PROTEIN_ALIASES_RAW)
 
 
 def _entrez():
-    """Bio.Entrez, configured once in utils (email/api key from NCBI_EMAIL / NCBI_API_KEY)."""
+    """Bio.Entrez, configured once in carbocurator.text.pmc (email/api key from NCBI_EMAIL / NCBI_API_KEY)."""
     from Bio import Entrez
     return Entrez
 
