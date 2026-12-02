@@ -47,9 +47,6 @@ delete and rebuild it).
 - N03 vs N03a entity defaults differ (None vs "whole_structure"/"other"/"") and only N03 strips whitespace
   before deduplicating; now explicit in `nodes/ner.py` (`_FULLTEXT_DEFAULTS` / `_ABSTRACT_DEFAULTS`). Intended?
 - `tags.lexicon_hits` (N01) is written but never read or exported.
-- scripts/audit_curation_run.py computes `schema_props` and then never uses it, so the check its comment
-  describes ("export must carry exactly the fields the schema defines") does not run; `ROLE_LIST` is imported
-  unused. Script left as is.
 - The scripted cassette is tied to the client library versions it was recorded with (now stored under
   `libraries` in cassette.json): langchain-ollama 1.1.0 / langchain-core 1.3.0 / ollama 0.6.1 /
   langgraph 1.0.7 (conda env `gly_env` on this Mac; 107 tests pass there). Under anaconda base
@@ -82,6 +79,7 @@ delete and rebuild it).
 | 20 | Removed a redundant `nonlocal s_counter` in `text.corpus.index_corpus` (see Deletions) | golden + unit tests unchanged (107 passed) |
 | 21 | README Development section: cassettes are tied to the recorded client library versions | docs only |
 | 22 | Report scripts (audit/inspect/compare_curation_runs, build_biomarker_tsv) read batch files through one helper, scripts/_runfiles.batch_files, which keeps only `<stem>_batch_<digits>.jsonl` (what N08 writes) and warns on stderr about look-alikes it skips | approved. The 4787 per-role run folder holds 77 iCloud conflict copies (`... 2.jsonl`); 63 differ from their original (curations_batch_040: same 100 articles, 2 with different screening/results), so they are a second version, not duplicates, and were double-counted (4887 articles, 100 'duplicate' FAILs). After: 4787 articles, 0 duplicates. On a clean run (gpt-oss-20b-bgsl-v3-full-4787) all four outputs are identical before/after. Pipeline untouched; the copies themselves are left in place |
+| 23 | scripts/audit_curation_run.py: the check its docstring promises ("no field asked for that the export drops") now runs. `SCHEMA_FIELD_EXPORTED_AS` maps each structure-schema field to where N07/N08 put it (e.g. change -> direction, specimen_annotation -> specimen.annotation); the audit fails on a schema field (any role, via the previously unused `ROLE_LIST`) with no mapping, and counts relations missing a mapped field | approved. Before: `schema_props` was computed and never used (pyflakes). Verified: golden expected output passes; a copy with sample_preparation and specimen.annotation removed fails with exactly those two; on the 4787 per-role run (older code) it reports measurement_method/sample_preparation/specimen.annotation absent from all 1256 relations, consistent with the existing required-key check; every other audit line unchanged on both real runs |
 
 ## Deletions
 | commit | item | evidence |

@@ -40,6 +40,23 @@ from carbocurator.text.normalize import normalize_lookup_key              # noqa
 from _runfiles import batch_files                                # noqa: E402
 
 WORKSPACE = ROOT / "data" / "workspace"
+# Structure-schema field -> where N07 (nodes/mapping.py) and N08 put it in an exported relation:
+# (top-level key, sub-key inside that dict or None).
+SCHEMA_FIELD_EXPORTED_AS = {
+    "glycan": ("glycan_name", None),
+    "disease": ("disease_name", None),
+    "change": ("direction", None),
+    "specimen": ("specimen", "original"),
+    "specimen_annotation": ("specimen", "annotation"),
+    "sample_preparation": ("sample_preparation", None),
+    "species": ("species_name", None),
+    "protein_name": ("protein_name", None),
+    "measurement_method": ("measurement_method", None),
+    "metrics": ("metrics", None),
+    "evidence_sentence_indexes": ("evidence_sentences", None),   # N08 resolves indexes to sentences
+    "is_multicomponent": ("is_multicomponent", None),
+    "role_annotations": ("role_annotations", None),
+}
 FAILS: list[str] = []
 WARNS: list[str] = []
 
@@ -84,8 +101,22 @@ def audit_programmer(cur, logs, errs):
     print(f"  duplicate exported articles          : {len(dupes)} {'FAIL' if dupes else 'ok'}")
     if dupes: fail(f"duplicate exported records: {dupes[:5]}")
 
-    # the export must carry exactly the fields the schema defines (plus derived ones)
-    schema_props = set(build_structure_schema("diagnostic")["properties"]["relations"]["items"]["properties"])
+    # every field the structure schema asks the model for must reach the export (renamed by N07/N08)
+    schema_props = {k for role in ROLE_LIST
+                    for k in build_structure_schema(role)["properties"]["relations"]["items"]["properties"]}
+    unmapped = sorted(schema_props - set(SCHEMA_FIELD_EXPORTED_AS))
+    print(f"  schema fields with no export mapping : {unmapped or 'none'}")
+    if unmapped: fail(f"structure-schema fields this audit cannot trace to the export: {unmapped}")
+    dropped = collections.Counter()
+    for r in rels:
+        for field in sorted(schema_props & set(SCHEMA_FIELD_EXPORTED_AS)):
+            key, sub = SCHEMA_FIELD_EXPORTED_AS[field]
+            if key not in r or (sub and not (isinstance(r[key], dict) and sub in r[key])):
+                dropped[f"{field} -> {key}{'.' + sub if sub else ''}"] += 1
+    print(f"  schema fields the export drops       : {dict(dropped) or 'none'}")
+    if dropped: fail(f"schema fields missing from exported relations: {dict(dropped)}")
+
+    # the export must carry only fields something produces
     derived = {"glycan_name", "glycan_mapped_name", "glycan_id", "glycan_entity_metadata",
                "disease_name", "disease_mapped_name", "disease_id", "species_name",
                "species_mapped_name", "species_id", "protein_name", "protein_mapped_name",
