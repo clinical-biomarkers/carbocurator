@@ -1,4 +1,4 @@
-"""N08 — exporter: appends the article to the batch JSONL files."""
+"""N07 — exporter: appends the article to the batch JSONL files."""
 
 from typing import Any, Dict, List, Optional
 from pathlib import Path
@@ -15,13 +15,13 @@ from carbocurator.console import _print_msg
 BATCH_SIZE = 500
 
 
-# N08 — Exporter
-def node_n08_exporter(state: AgentState, curation_dir: Path) -> AgentState:
+# N07 — Exporter
+def node_n07_exporter(state: AgentState, curation_dir: Path) -> AgentState:
     """
     Export curation results to JSONL files with batching (BATCH_SIZE curations per file).
     Files are organized in batches: *_batch_001.jsonl, *_batch_002.jsonl, etc.
     """
-    _print_msg("INFO", "Running N08: Exporting Curations")
+    _print_msg("INFO", "Running N07: Exporting Curations")
 
     # Determine batch number by inspecting existing files
     batch_files = sorted(curation_dir.glob("curations_batch_*.jsonl"))
@@ -317,7 +317,7 @@ def node_n08_exporter(state: AgentState, curation_dir: Path) -> AgentState:
                 f.write(json.dumps(metadata_record, ensure_ascii=False) + "\n")
     
     articles_in_batch += 1
-    _print_msg("INFO", f"[N08] Exported to batch {current_batch:03d} (article {articles_in_batch}/{BATCH_SIZE})")
+    _print_msg("INFO", f"[N07] Exported to batch {current_batch:03d} (article {articles_in_batch}/{BATCH_SIZE})")
     
     return {
         "outputs": {

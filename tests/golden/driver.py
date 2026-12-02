@@ -93,7 +93,7 @@ def _run_baseline_layout(input_path: Path, out_dir: Path, on_article) -> None:
     from schemas import INPUT_SCHEMA
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    g.curation_dir = out_dir                     # N08 writes to this module global
+    g.curation_dir = out_dir                     # the baseline's exporter (N08 there, N07 on main) writes here
     list_path = out_dir / "curated_list.jsonl"
     list_path.touch(exist_ok=True)
 

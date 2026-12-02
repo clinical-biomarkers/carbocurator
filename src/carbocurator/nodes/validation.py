@@ -311,7 +311,7 @@ def node_n06_validate_refine(state: AgentState) -> AgentState:
     
     node_output = {
         "validated": {"relations": refined_relations},  # Before dedup, with validation details
-        "cleaned": {"relations": deduped},  # After dedup; this is what N08 exports
+        "cleaned": {"relations": deduped},  # After dedup; this is what N07 exports
         "violations": new_violations,
     }
     if new_messages:

@@ -162,42 +162,42 @@ class Tags(TypedDict, total=False):
 # AgentState — key | reducer | written by | read by
 class AgentState(TypedDict, total=False):
     ids: Annotated[IDs, operator.or_]
-    """processing_id/pmid/pmcid | initial state | N02 (pmcid), N08 (exported)"""
+    """processing_id/pmid/pmcid | initial state | N02 (pmcid), N07 (exported)"""
     doc: Annotated[Doc, operator.or_]
-    """title/abstract/metadata | initial state | N01, N03*, N04*, N06 (title+abstract context), N08"""
+    """title/abstract/metadata | initial state | N01, N03*, N04*, N06 (title+abstract context), N07"""
     flags: Annotated[Flags, operator.or_]
     """initial state (defaults), N01 (needs_fulltext), N02 (has_pmcid, can_use_fulltext, text_mode,
-    fulltext_license) | router after N02, N08 (exported verbatim, key order included)"""
+    fulltext_license) | router after N02, N07 (exported verbatim, key order included)"""
     provenance: Annotated[Provenance, operator.or_]
-    """ingest_hash/article_index | initial state | N08"""
+    """ingest_hash/article_index | initial state | N07"""
     tags: Annotated[Tags, operator.or_]
     """lexicon_hits (feature_scorer output) | N01 | nobody (kept for debugging; not exported)"""
     screening: Annotated[Screening, operator.or_]
-    """decision/reason/study_type/flags.needs_fulltext/confidence | N01 | router after N01, N08"""
+    """decision/reason/study_type/flags.needs_fulltext/confidence | N01 | router after N01, N07"""
     corpus_indexed: Annotated[Dict[str, Locator], operator.or_]
-    """sentence index, key "<S:n>@SECTION" | N02 (full text), N03a (abstract) | N03, N04*, N06, N08"""
+    """sentence index, key "<S:n>@SECTION" | N02 (full text), N03a (abstract) | N03, N04*, N06, N07"""
     summarized_sections: Annotated[Dict[str, Any], operator.or_]
     """section title -> summary text | N03 | N04"""
     candidates: Annotated[Candidates, operator.or_]
-    """entities (N03/N03a), relations (N04/N04a) | router after N04*, N05, N08"""
+    """entities (N03/N03a), relations (N04/N04a) | router after N04*, N05, N07"""
     mapped: Annotated[Dict[str, List[MappedRelation]], operator.or_]
-    """{"relations": [...]} with ontology ids | N05 | N06, N08 (count)"""
+    """{"relations": [...]} with ontology ids | N05 | N06, N07 (count)"""
     validated: Annotated[Dict[str, List[MappedRelation]], operator.or_]
-    """{"relations": [...]} after the validator, before dedup | N06 | N08 (count)"""
+    """{"relations": [...]} after the validator, before dedup | N06 | N07 (count)"""
     cleaned: Annotated[Dict[str, List[MappedRelation]], operator.or_]
-    """{"relations": [...]} after dedup | N06 | N08 (exported relations)"""
+    """{"relations": [...]} after dedup | N06 | N07 (exported relations)"""
     violations: Annotated[List[Dict[str, Any]], operator.add]
-    """REJECTED_BY_VALIDATOR / MISSING_EVIDENCE records | N06 | N08 (violations file)"""
+    """REJECTED_BY_VALIDATOR / MISSING_EVIDENCE records | N06 | N07 (violations file)"""
     outputs: Annotated[Dict[str, Any], operator.or_]
-    """batch file paths of this article | N08 | nobody (returned for callers)"""
+    """batch file paths of this article | N07 | nobody (returned for callers)"""
     messages: Annotated[Sequence[AnyMessage], add_messages]
-    """warnings/errors; the first one is the seed SystemMessage | most nodes | N08 (errors file, seed dropped)"""
+    """warnings/errors; the first one is the seed SystemMessage | most nodes | N07 (errors file, seed dropped)"""
     reasonings: Annotated[Sequence[AnyMessage], add_messages]
-    """model reasoning traces, "Node_<id>. ..." | every LLM-calling node | N08 (reasonings file)"""
+    """model reasoning traces, "Node_<id>. ..." | every LLM-calling node | N07 (reasonings file)"""
     llm_logs: Annotated[List[LLMLog], operator.add]
-    """node/tool_calls/metadata/truncated per LLM call | every LLM-calling node | N08 (tool_calls, metadata files)"""
+    """node/tool_calls/metadata/truncated per LLM call | every LLM-calling node | N07 (tool_calls, metadata files)"""
     ontology_match_stats: Annotated[Dict[str, Dict[str, int]], operator.or_]
-    """lookup tier per entity type, e.g. {"glycan": {"exact": 4}} | N05 | N08 (runlog)"""
+    """lookup tier per entity type, e.g. {"glycan": {"exact": 4}} | N05 | N07 (runlog)"""
 
 
 # Helpers: minimal factory defaults

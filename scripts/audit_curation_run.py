@@ -40,7 +40,7 @@ from carbocurator.text.normalize import normalize_lookup_key              # noqa
 from _runfiles import batch_files                                # noqa: E402
 
 WORKSPACE = ROOT / "data" / "workspace"
-# Structure-schema field -> where N07 (nodes/mapping.py) and N08 put it in an exported relation:
+# Structure-schema field -> where N05 (nodes/mapping.py) and N07 put it in an exported relation:
 # (top-level key, sub-key inside that dict or None).
 SCHEMA_FIELD_EXPORTED_AS = {
     "glycan": ("glycan_name", None),
@@ -53,7 +53,7 @@ SCHEMA_FIELD_EXPORTED_AS = {
     "protein_name": ("protein_name", None),
     "measurement_method": ("measurement_method", None),
     "metrics": ("metrics", None),
-    "evidence_sentence_indexes": ("evidence_sentences", None),   # N08 resolves indexes to sentences
+    "evidence_sentence_indexes": ("evidence_sentences", None),   # N07 resolves indexes to sentences
     "is_multicomponent": ("is_multicomponent", None),
     "role_annotations": ("role_annotations", None),
 }
@@ -101,7 +101,7 @@ def audit_programmer(cur, logs, errs):
     print(f"  duplicate exported articles          : {len(dupes)} {'FAIL' if dupes else 'ok'}")
     if dupes: fail(f"duplicate exported records: {dupes[:5]}")
 
-    # every field the structure schema asks the model for must reach the export (renamed by N07/N08)
+    # every field the structure schema asks the model for must reach the export (renamed by N05/N07)
     schema_props = {k for role in ROLE_LIST
                     for k in build_structure_schema(role)["properties"]["relations"]["items"]["properties"]}
     unmapped = sorted(schema_props - set(SCHEMA_FIELD_EXPORTED_AS))

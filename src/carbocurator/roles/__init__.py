@@ -1,7 +1,7 @@
 """Biomarker roles, loaded from roles.yaml (definitions, per-role question sets, annotation fields).
 
 Consumers: prompts (describe/structure text), schemas (role-ID enum, per-role structure schema),
-N04 (canonical role names), N06 (required evidence summary), N08 (role_distribution key order).
+N04 (canonical role names), N06 (required evidence summary), N07 (role_distribution key order).
 """
 from __future__ import annotations
 

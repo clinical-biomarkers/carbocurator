@@ -58,7 +58,7 @@ The workflow is implemented as a LangGraph state machine wired in `src/carbocura
   role-specific describe + structure prompts/schemas per role
 - deterministic ontology mapping (`N05`): exact/alias → semantic → bounded adjudication
 - role-aware validation/refinement and deduplication (`N06`)
-- batch JSONL export (`N08`)
+- batch JSONL export (`N07`)
 
 Core capabilities include:
 
@@ -209,7 +209,7 @@ executes the same graph pipeline. Submit it from the repo root, and create the `
 |   |-- graph.py                       # the graph: every node and edge, in article order
 |   |-- state.py                       # AgentState: every key with its writer and reader
 |   |-- config.py / models.py          # config.yaml + paths / the chat clients per call type
-|   |-- nodes/                         # one module per node (N01 screening ... N08 export)
+|   |-- nodes/                         # one module per node (N01 screening ... N07 export)
 |   |-- prompts/templates/*.prompt     # every prompt, versioned, with declared variables
 |   |-- roles/roles.yaml               # biomarker roles: definitions, questions, fields
 |   |-- schemas.py                     # input schema + grammar schemas (per-role structure)
@@ -271,7 +271,7 @@ A match is never forced; entities with no true equivalent stay unmapped.
    one component of a multi-marker panel, so a component is judged on panel membership rather than
    on whether it performs alone.
 
-7. `N08_Exporter`
+7. `N07_Exporter`
    Writes batched JSONL artifacts to `data/processed/curation/<run_name>/`.
 
 ### Updating the protein-complex lexicon

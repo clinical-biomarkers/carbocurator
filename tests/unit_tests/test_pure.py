@@ -57,7 +57,7 @@ def test_graph_has_the_documented_nodes(graph, tmp_path):
     assert set(app.get_graph().nodes) == {
         "__start__", "__end__", "N01_AbstractScreener", "N02_FullTextRetrieval", "N03_FullTextNER",
         "N03a_AbstractOnlyNER", "N04_FullTextRE", "N04a_AbstractOnlyRE", "N05_OntologyMapper",
-        "N06_ValidateRefine", "N08_Exporter"}
+        "N06_ValidateRefine", "N07_Exporter"}
 
 
 # ------------------------------------------------------------------ initial state + reducers

@@ -4,7 +4,7 @@ One article = one run of this graph (cli.run_corpus loops over the corpus).
 
     START
       N01_AbstractScreener ......... title+abstract -> screening decision, needs_fulltext
-        |-- IRRELEVANT ...........-> N08_Exporter   (also "IRRELEVANT (overridden)" by journal list)
+        |-- IRRELEVANT ...........-> N07_Exporter   (also "IRRELEVANT (overridden)" by journal list)
         |-- RELEVANT, abstract ok .-> N03a_AbstractOnlyNER
         '-- RELEVANT, needs full text -> N02_FullTextRetrieval
       N02_FullTextRetrieval ........ PMC JATS -> corpus_indexed (sentence index), text_mode
@@ -15,10 +15,10 @@ One article = one run of this graph (cli.run_corpus loops over the corpus).
       N04_FullTextRE / N04a_AbstractOnlyRE
                                      role-ID -> per-role describe -> per-role structure -> merge
         |-- relations found ......-> N05_OntologyMapper
-        '-- none .................-> N08_Exporter
+        '-- none .................-> N07_Exporter
       N05_OntologyMapper ........... bGSL / DOID / UBERON+CL+Cellosaurus / NCBITaxon / UniProt+GO
       N06_ValidateRefine ........... one validator call per relation: keep / fix / split / reject; dedup
-      N08_Exporter ................. append to the batch JSONL files in the run directory
+      N07_Exporter ................. append to the batch JSONL files in the run directory
     END
 
 State keys and which node writes each: see carbocurator.state.AgentState.
@@ -38,7 +38,7 @@ from carbocurator.nodes.ner import node_n03_fulltext_ner, node_n03a_abstract_ner
 from carbocurator.nodes.relations import node_n04_fulltext_re, node_n04a_abstract_re
 from carbocurator.nodes.mapping import node_n05_mapper
 from carbocurator.nodes.validation import node_n06_validate_refine
-from carbocurator.nodes.export import node_n08_exporter
+from carbocurator.nodes.export import node_n07_exporter
 
 
 # -----------------------------------------------------------------------------
@@ -70,10 +70,10 @@ def cond_after_re(state: AgentState) -> str:
 # -----------------------------------------------------------------------------
 
 def build_graph(curation_dir: Path):
-    """Compile the graph; N08 appends its batch files to `curation_dir`."""
+    """Compile the graph; N07 appends its batch files to `curation_dir`."""
 
-    def node_n08_exporter_to_run_dir(state: AgentState) -> AgentState:
-        return node_n08_exporter(state, curation_dir)
+    def node_n07_exporter_to_run_dir(state: AgentState) -> AgentState:
+        return node_n07_exporter(state, curation_dir)
 
     graph = StateGraph(AgentState)
 
@@ -86,7 +86,7 @@ def build_graph(curation_dir: Path):
     graph.add_node("N04a_AbstractOnlyRE", node_n04a_abstract_re)
     graph.add_node("N05_OntologyMapper", node_n05_mapper)
     graph.add_node("N06_ValidateRefine", node_n06_validate_refine)
-    graph.add_node("N08_Exporter", node_n08_exporter_to_run_dir)
+    graph.add_node("N07_Exporter", node_n07_exporter_to_run_dir)
 
     # Edges
     graph.add_edge(START, "N01_AbstractScreener")
@@ -95,7 +95,7 @@ def build_graph(curation_dir: Path):
         "N01_AbstractScreener",
         cond_after_screener,
         {
-            "DISCARD": "N08_Exporter",         # log then end
+            "DISCARD": "N07_Exporter",         # log then end
             "FULLTEXT": "N02_FullTextRetrieval",
             "ABSTRACT_ONLY": "N03a_AbstractOnlyNER",
         },
@@ -118,7 +118,7 @@ def build_graph(curation_dir: Path):
         cond_after_re,
         {
             "HAVE": "N05_OntologyMapper",
-            "NONE": "N08_Exporter",  # end if no relations
+            "NONE": "N07_Exporter",  # end if no relations
         },
     )
 
@@ -127,15 +127,15 @@ def build_graph(curation_dir: Path):
         cond_after_re,
         {
             "HAVE": "N05_OntologyMapper",
-            "NONE": "N08_Exporter",
+            "NONE": "N07_Exporter",
         },
     )
 
     graph.add_edge("N05_OntologyMapper", "N06_ValidateRefine")
 
-    graph.add_edge("N06_ValidateRefine", "N08_Exporter")
+    graph.add_edge("N06_ValidateRefine", "N07_Exporter")
 
-    graph.add_edge("N08_Exporter", END)
+    graph.add_edge("N07_Exporter", END)
 
     return graph.compile()
 

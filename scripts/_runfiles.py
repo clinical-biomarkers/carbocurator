@@ -1,6 +1,6 @@
 """Batch files of a curation run, as the pipeline names them (nodes/export.py).
 
-N08 writes `<stem>_batch_<NNN>.jsonl`. A run folder can also hold files the pipeline never wrote that
+N07 writes `<stem>_batch_<NNN>.jsonl`. A run folder can also hold files the pipeline never wrote that
 still match `<stem>_batch_*.jsonl`, e.g. iCloud sync-conflict copies (`curations_batch_040 2.jsonl`).
 Those are a second version of a batch (same articles, possibly different results), so reading them
 double-counts articles. Only the pipeline's own names are returned; the rest are reported on stderr.

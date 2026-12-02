@@ -34,7 +34,7 @@ the small `gpt-oss:20b` model.
                         one of the record's own labels, never a substring of one.
     N06 Validate/Refine per-relation, role-aware; sees is_multicomponent so a panel COMPONENT is
                         judged on membership, not on whether it discriminates alone
-    N08 Export          role_annotations subset per row
+    N07 Export          role_annotations subset per row
 
 ## Key rules
 
@@ -75,6 +75,6 @@ File names below are those of the per-role change; the modules have since moved 
 - `schemas.py` per-role structure schema builder
 - `states.py` biomarker_role: List[str]; role_annotations; is_multicomponent
 - `ontology.py` NEW — deterministic resolvers (replaced the former LLM tool-calling module); top-k=8; routing
-- `graph.py` role-driven N04/N04a; deterministic N05; remove N07; rewire; export subset
+- `graph.py` role-driven N04/N04a; deterministic N05; remove the then-N07 node; rewire (the exporter, then N08, was renumbered N07 later); export subset
 - `utils.py` normalize_parsed_strings (post-parse)
 - `tests/unit_tests/test_roles.py` NEW — role schema selection, glycan adjective normalization, post-parse normalization
