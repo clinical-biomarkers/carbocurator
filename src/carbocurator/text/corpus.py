@@ -134,7 +134,6 @@ def index_corpus(doc: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
 
     # For each SECTION we maintain its own "raw" cursor and the last emitted lowest title.
     def build_section_locators(sec_name: str, sec_value: Any):
-        nonlocal s_counter
         sec = section_label(sec_name)
 
         section_char_pos = 0

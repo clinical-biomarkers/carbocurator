@@ -79,6 +79,7 @@ delete and rebuild it).
 | 17 | Golden driver clears the ontology module caches before and after a replay, so cached fake vector stores cannot leak into other tests (they had been making 2 environment-dependent unit tests pass spuriously) | tests only |
 | 18 | Golden driver also runs the baseline (src/agent) layout, so recordings are made on e0c4678 and replayed on main; recording steps updated | verified: scripted re-record on a baseline worktree = same 49 request keys, zero output diffs |
 | 19 | Cassettes store the client library versions (`libraries`); a replay miss prints recorded vs installed versions; driver puts src/ on sys.path so `python -m tests.golden.record` also works on main; scripted cassette stamped with its versions | tests only. Stamp evidence: scripted re-record on main in gly_env = identical 49 entries (order included) and byte-identical expected outputs; the only cassette diff is the added `libraries` block |
+| 20 | Removed a redundant `nonlocal s_counter` in `text.corpus.index_corpus` (see Deletions) | golden + unit tests unchanged (107 passed) |
 
 ## Deletions
 | commit | item | evidence |
@@ -113,3 +114,4 @@ delete and rebuild it).
 | 10 | langchain_community fallback imports in adapters/chroma.py | langchain-ollama is a hard dependency (ChatOllama is imported unconditionally), so the fallback could only mask a broken install |
 | 14 | commented-out `###"abstract": ...` line in N08's curation record | dead comment |
 | 14 | `final_state = None`, `#print(s)` and the stream-mode comment in the run loop | unused local (pyflakes) / commented-out code |
+| 20 | `nonlocal s_counter` in `build_section_locators` (text/corpus.py) | pyflakes: never assigned in that scope; the inner `emit_paragraph`, which does assign it, declares its own `nonlocal`, which resolves to `index_corpus`'s binding either way |
