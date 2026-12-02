@@ -33,6 +33,10 @@ git worktree remove --force ../carbocurator-baseline
 ```
 Done today with `--mode scripted` (this procedure, minus the network): the baseline produced the same 49
 request keys and outputs with zero differences from the committed `scripted` recording.
+`live` recorded on 2026-12-02 with this procedure (baseline e0c4678, gpt-oss:20b via Ollama 0.40.19 on an
+Apple M4 Pro, conda env `gly_env`, real NCBI calls): 61 calls (42 LLM, 2 Entrez, 17 semantic), all 7
+articles exported, 5 relations. Replayed on main (commit 25): every request key hit, every recorded call
+used, zero output differences.
 `record` refuses to start if a vector store is missing or stale (the ontology module would otherwise
 delete and rebuild it).
 
@@ -81,6 +85,7 @@ delete and rebuild it).
 | 22 | Report scripts (audit/inspect/compare_curation_runs, build_biomarker_tsv) read batch files through one helper, scripts/_runfiles.batch_files, which keeps only `<stem>_batch_<digits>.jsonl` (what N08 writes) and warns on stderr about look-alikes it skips | approved. The 4787 per-role run folder holds 77 iCloud conflict copies (`... 2.jsonl`); 63 differ from their original (curations_batch_040: same 100 articles, 2 with different screening/results), so they are a second version, not duplicates, and were double-counted (4887 articles, 100 'duplicate' FAILs). After: 4787 articles, 0 duplicates. On a clean run (gpt-oss-20b-bgsl-v3-full-4787) all four outputs are identical before/after. Pipeline untouched; the copies themselves are left in place |
 | 23 | scripts/audit_curation_run.py: the check its docstring promises ("no field asked for that the export drops") now runs. `SCHEMA_FIELD_EXPORTED_AS` maps each structure-schema field to where N07/N08 put it (e.g. change -> direction, specimen_annotation -> specimen.annotation); the audit fails on a schema field (any role, via the previously unused `ROLE_LIST`) with no mapping, and counts relations missing a mapped field | approved. Before: `schema_props` was computed and never used (pyflakes). Verified: golden expected output passes; a copy with sample_preparation and specimen.annotation removed fails with exactly those two; on the 4787 per-role run (older code) it reports measurement_method/sample_preparation/specimen.annotation absent from all 1256 relations, consistent with the existing required-key check; every other audit line unchanged on both real runs |
 | 24 | registry.py: `datetime.utcnow()` (deprecated, 18 test warnings) -> `datetime.now(timezone.utc).replace(tzinfo=None)` at its 2 call sites | approved. Same naive ISO string (no `+00:00`), so curated_list.jsonl timestamps keep their format: checked on a fixed instant (identical strings) and on live calls (both naive). The golden test normalises these timestamps, so it cannot prove this by itself. 109 passed, 0 warnings |
+| 25 | Added tests/fixtures/golden/live: real gpt-oss:20b replies recorded on the baseline (e0c4678) | tests only. `pytest tests/golden -v`: live PASSED, scripted PASSED (all 61 live request keys hit, none unused, outputs identical field by field and byte by byte); full suite 110 passed |
 
 ## Deletions
 | commit | item | evidence |
