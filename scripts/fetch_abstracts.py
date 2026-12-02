@@ -6,28 +6,33 @@ Queries NCBI (network) and OVERWRITES, in data/raw/abstracts/:
   abstracts.jsonl   one record per article (processing_id, pmid, pmcid, title, abstract, MeSH, ...)
 
 The term, year range and batch size are edited in this file; the script takes no options.
-Set NCBI_API_KEY in the environment for higher rate limits.
+NCBI contact email and API key come from NCBI_EMAIL / NCBI_API_KEY (environment or .env), through the
+pipeline's own Entrez configuration (carbocurator.text.pmc).
 
 Usage:  python scripts/fetch_abstracts.py
 """
 # Dependencies: Biopython
 
 import argparse
+import importlib
+import sys
 from Bio import Entrez
 from datetime import datetime
 import time
-import os
 import json
 from pathlib import Path
 from tqdm import tqdm
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # or: pip install -e .
+# The pipeline's one Entrez configuration: importing it sets Entrez.email / Entrez.api_key from
+# NCBI_EMAIL / NCBI_API_KEY (environment or .env).
+importlib.import_module("carbocurator.text.pmc")
 
 # ───────────────────────────────────────────────────────────────────────────────
 # User-defined parameters
 term = "(('glycomics'[MeSH Terms] OR 'glycosylation'[MeSH Terms] OR 'glycan'[Title/Abstract] OR 'glycans'[Title/Abstract]) AND 'biomarkers'[MeSH Terms]) NOT (Review[Publication Type])"
 start_year = 1900
 end_year = "current"             # Use "current" to get the current year
-Entrez.email = "your.email@here.com"  # Replace with your email address
-NCBI_API_KEY = "YOUR_API_KEY"    # Optional: replace with your key or set env var
 OUTPUT_NAME = "pmids.txt"
 BATCH_SIZE = 50                  # PMIDs fetched per batch for abstracts
 # ───────────────────────────────────────────────────────────────────────────────
@@ -45,9 +50,7 @@ API_LIMIT = 9999  # You just cannot fetch more than 9,999 PMIDs
 
 
 def check_api_key():
-    env_key = os.getenv("NCBI_API_KEY")
-    if env_key and env_key != "YOUR_API_KEY":
-        Entrez.api_key = env_key
+    if Entrez.api_key:
         print("[Message] Environmental variable NCBI_API_KEY detected and using.")
     else:
         print("[Message] No NCBI_API_KEY detected. Using default rate limits.")
@@ -213,8 +216,7 @@ if __name__ == "__main__":
     if end_year == "current":
         end_year = datetime.now().year
 
-    # Configure Entrez
-    Entrez.email = Entrez.email
+    # Entrez email / API key were set by importing carbocurator.text.pmc
     check_api_key()
 
     # (1) Query translation

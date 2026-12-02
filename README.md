@@ -74,7 +74,8 @@ Core capabilities include:
 
 - Linux or HPC environment with Python `3.12`
 - Ollama installed locally
-- (Optional, recommended) `NCBI_API_KEY` environment variable for higher Entrez API rate limits
+- (Recommended) `NCBI_EMAIL` (your contact email; NCBI asks for one) and `NCBI_API_KEY` (higher Entrez
+  rate limits), in the environment or a git-ignored `.env`. Used by the pipeline and `scripts/fetch_abstracts.py`.
 
 Install Ollama:
 
