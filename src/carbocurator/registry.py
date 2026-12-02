@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -63,7 +63,7 @@ def line_hash_check(line: str, listf: Path | str, inputs: Optional[Dict[str, Any
             match_index = idx
             break
 
-    now = datetime.utcnow().isoformat()
+    now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
 
     if match_index is not None:
         record = records[match_index]
@@ -121,7 +121,7 @@ def update_curated_status(processing_id: str, pmid: Optional[str],
 
     updated = False
     records: List[Dict[str, Any]] = []
-    now = datetime.utcnow().isoformat()
+    now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
 
     with open(path, "r", encoding="utf-8") as infile:
         for raw in infile:
