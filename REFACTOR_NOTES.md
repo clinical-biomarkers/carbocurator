@@ -94,6 +94,7 @@ delete and rebuild it).
 | 29 | ontology `_entrez` docstring: the Entrez configuration lives in carbocurator.text.pmc, not the removed utils.py | comment only |
 | 30 | README formatting (your edits: Quick Start link, list indentation, aligned tables, 2-space JSON) committed on their own | docs only |
 | 31 | main_slurm.sh activates the repo `.venv`; README Slurm paragraph says to create it on the cluster and submit from the repo root | approved; `bash -n main_slurm.sh` ok. Pipeline untouched |
+| 32 | data/raw/abstracts tidied: kept abstracts_full.jsonl (4787), its five 1000-article batches, pmids.txt/translation.txt/pid_full.tsv (its provenance); abstracts_verify8.jsonl renamed abstracts_example.jsonl; everything else moved to the git-ignored archived/ (your .gitignore line): abstracts_30121*, glycan_biomarker/, batchtest, bgsl_test, bgsl_test2, debug, eval_set, validate. config.yaml now runs the example into data/processed/curation/example/; README documents the folder and how to switch to the full set | approved. Evidence: no test, script or src file names any of the archived files (only prepare_corpus.py's docstring example names abstracts_30121*); the five batches concatenate byte-identically into abstracts_full.jsonl; the example is byte-identical to verify8, all 8 records pass INPUT_SCHEMA. The archived files leave git tracking but stay on disk; earlier commits still hold them |
 
 ## Deletions
 | commit | item | evidence |

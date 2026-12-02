@@ -134,6 +134,10 @@ Important fields:
 - `paths.input_abstracts`: input JSONL filename under `data/raw/abstracts/`
 - `paths.curation_output_dir`: output subdirectory under `data/processed/curation/`
 
+As shipped, `config.yaml` runs the 8-article example (`abstracts_example.jsonl`) into
+`data/processed/curation/example/`. For the full corpus set `input_abstracts` to `abstracts_full.jsonl`
+(4787 articles) or one of its 1000-article batches, and give the run its own `curation_output_dir`.
+
 ### Run Modes
 
 Local workstation run:
@@ -175,6 +179,10 @@ executes the same graph pipeline. Submit it from the repo root, and create the `
 |-- data
 |   |-- raw
 |   |   `-- abstracts                  # PubMed abstract JSONL inputs
+|   |       |-- abstracts_full.jsonl   # the 4787-article corpus (pmids.txt, translation.txt, pid_full.tsv: its provenance)
+|   |       |-- abstracts_0001-1000.jsonl ... abstracts_4001-4787.jsonl   # the same corpus in 1000-article batches
+|   |       |-- abstracts_example.jsonl  # 8-article example run by the default config.yaml
+|   |       `-- archived/              # git-ignored: older corpora and test subsets
 |   |-- processed
 |   |   `-- curation                   # Batched curation outputs
 |   `-- workspace                      # Ontology term files + Chroma stores
@@ -305,6 +313,7 @@ python scripts/fetch_abstracts.py
 ```
 
 Outputs are written under `data/raw/abstracts/` (PMIDs, query translation, and abstracts JSONL).
+Note that this overwrites `pmids.txt`, `translation.txt` and `abstracts.jsonl` there.
 
 ### Updating the bGSL glycan lexicon
 

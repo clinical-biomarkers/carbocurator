@@ -32,5 +32,5 @@ ollama_params:
     extra: {}
 
 paths:
-  input_abstracts: "abstracts_30121_ready.jsonl" # see data/raw/abstracts/
-  curation_output_dir: "gpt-oss-20b-bgsl-v3-full-26950" # data/processed/curation/
+  input_abstracts: "abstracts_example.jsonl" # data/raw/abstracts/: 8-article example; full set: abstracts_full.jsonl (4787)
+  curation_output_dir: "example" # data/processed/curation/
