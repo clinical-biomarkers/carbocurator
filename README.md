@@ -7,12 +7,7 @@
 
 <!-- PROJECT SHIELDS -->
 
-[![Pipeline][pipeline-shield]][pipeline-url]
 [![Issues][issues-shield]][issues-url]
-
-[![Ollama][ollama-shield]][ollama-url]
-[![LangGraph][langgraph-shield]][langgraph-url]
-[![Chroma][chroma-shield]][chroma-url]
 
 <br>
 
@@ -22,11 +17,6 @@
 		LLM-assisted pipeline for screening glycoscience literature and curating glycan-disease biomarker relations.
 		<br />
 		<a href="#getting-started"><strong>Quick Start >></strong></a>
-		<br />
-		<br />
-		<a href="#usage">Usage</a>
-		&middot;
-		<a href="#data">Data</a>
 	</p>
 </div>
 
@@ -51,16 +41,16 @@ This repository provides an end-to-end curation workflow for glycan biomarker li
 
 The workflow is implemented as a LangGraph state machine wired in `src/carbocurator/graph.py` (one module per node under `src/carbocurator/nodes/`) with node-level responsibilities for:
 
-- abstract screening (`N01`)
-- optional full-text retrieval from PMC (`N02`)
-- glycan NER (`N03/N03a`)
-- role-driven relation extraction (`N04/N04a`): identify biomarker role(s), then run
+- abstract screening
+- optional full-text retrieval from PubMed Central
+- glycan named-entity recognition (NER)
+- role-driven relation extraction: identify biomarker role(s), then run
   role-specific describe + structure prompts/schemas per role
-- deterministic ontology mapping (`N05`): exact/alias → semantic → bounded adjudication
-- role-aware validation/refinement and deduplication (`N06`)
-- batch JSONL export (`N07`)
+- deterministic ontology mapping: exact/alias → semantic → bounded adjudication
+- role-aware validation/refinement and deduplication
+- batch JSONL export
 
-Core capabilities include:
+**Core capabilities**
 
 - Local Ollama inference for reasoning and extraction models.
 - Hybrid ontology mapping using exact string lookup plus Chroma semantic retrieval.
@@ -76,7 +66,7 @@ Core capabilities include:
 - Linux or HPC environment with Python `3.12`
 - Ollama installed locally
 - (Recommended) `NCBI_EMAIL` (your contact email; NCBI asks for one) and `NCBI_API_KEY` (higher Entrez
-  rate limits), in the environment or a git-ignored `.env`. Used by the pipeline and `scripts/fetch_abstracts.py`.
+  rate limits), in the environment or a git-ignored `.env`.
 
 Install Ollama:
 
@@ -95,8 +85,6 @@ cd carbocurator
 ```
 
 2. Pull required Ollama models.
-
-This project uses:
 
 - reasoning model: `gpt-oss:20b`
 - embedding model: `mxbai-embed-large:335m` (ontology semantic search)
@@ -120,14 +108,13 @@ source .venv/bin/activate
 python -m pip install -e ".[test,scripts]" -c constraints.txt
 ```
 
-`constraints.txt` pins every package to the version the golden recordings were made with. Without it pip
-takes the newest releases allowed by `pyproject.toml`, and a different langchain-ollama changes the exact
-request sent to Ollama, so the golden replay test fails even though the code is unchanged. Every command
-below assumes the `.venv` is active (or call `.venv/bin/python` directly).
+> [!Note]
+> `constraints.txt` pins every package to the version the golden recordings were made with. Without it pip
+> takes the newest releases allowed by `pyproject.toml`, and a different langchain-ollama changes the exact
+> request sent to Ollama, so the golden replay test fails even though the code is unchanged. Every command
+> below assumes the `.venv` is active (or call `.venv/bin/python` directly).
 
 5. Configure runtime settings in `config.yaml`.
-
-Important fields:
 
 - `ollama_models`: model names
 - `ollama_params`: generation parameters
@@ -135,8 +122,8 @@ Important fields:
 - `paths.curation_output_dir`: output subdirectory under `data/processed/curation/`
 
 As shipped, `config.yaml` runs the 8-article example (`abstracts_example.jsonl`) into
-`data/processed/curation/example/`. For the full corpus set `input_abstracts` to `abstracts_full.jsonl`
-(4787 articles) or one of its 1000-article batches, and give the run its own `curation_output_dir`.
+`data/processed/curation/example/`. For the full corpus, set `input_abstracts` to `abstracts_full.jsonl`
+(4787 articles), and give the run its own `curation_output_dir`.
 
 ### Run Modes
 
@@ -169,7 +156,7 @@ executes the same graph pipeline. Submit it from the repo root, and create the `
 
 ### Project Structure
 
-```bash
+```
 .
 |-- README.md
 |-- config.yaml                        # Model + path configuration
@@ -273,6 +260,8 @@ A match is never forced; entities with no true equivalent stay unmapped.
 
 7. `N07_Exporter`
    Writes batched JSONL artifacts to `data/processed/curation/<run_name>/`.
+
+---
 
 ### Updating the protein-complex lexicon
 
