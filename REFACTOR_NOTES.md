@@ -81,6 +81,7 @@ delete and rebuild it).
 | 19 | Cassettes store the client library versions (`libraries`); a replay miss prints recorded vs installed versions; driver puts src/ on sys.path so `python -m tests.golden.record` also works on main; scripted cassette stamped with its versions | tests only. Stamp evidence: scripted re-record on main in gly_env = identical 49 entries (order included) and byte-identical expected outputs; the only cassette diff is the added `libraries` block |
 | 20 | Removed a redundant `nonlocal s_counter` in `text.corpus.index_corpus` (see Deletions) | golden + unit tests unchanged (107 passed) |
 | 21 | README Development section: cassettes are tied to the recorded client library versions | docs only |
+| 22 | Report scripts (audit/inspect/compare_curation_runs, build_biomarker_tsv) read batch files through one helper, scripts/_runfiles.batch_files, which keeps only `<stem>_batch_<digits>.jsonl` (what N08 writes) and warns on stderr about look-alikes it skips | approved. The 4787 per-role run folder holds 77 iCloud conflict copies (`... 2.jsonl`); 63 differ from their original (curations_batch_040: same 100 articles, 2 with different screening/results), so they are a second version, not duplicates, and were double-counted (4887 articles, 100 'duplicate' FAILs). After: 4787 articles, 0 duplicates. On a clean run (gpt-oss-20b-bgsl-v3-full-4787) all four outputs are identical before/after. Pipeline untouched; the copies themselves are left in place |
 
 ## Deletions
 | commit | item | evidence |

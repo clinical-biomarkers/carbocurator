@@ -10,10 +10,11 @@ the role-specific annotations (as JSON), and the evidence.
 from __future__ import annotations
 
 import argparse
-import glob
 import json
 import re
 from pathlib import Path
+
+from _runfiles import batch_files
 
 COLUMNS = [
     "pid", "pmid", "pmcid", "study_type",
@@ -93,7 +94,7 @@ def main():
     outdir = Path(args.outdir)
     out_tsv = Path(args.out) if args.out else outdir / "glycan_biomarker_table.tsv"
 
-    files = sorted(glob.glob(str(outdir / "curations_batch_*.jsonl")))
+    files = [str(p) for p in batch_files(outdir, "curations")]
     if not files:
         raise SystemExit(f"No curations_batch_*.jsonl in {outdir}")
 

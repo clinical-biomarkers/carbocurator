@@ -21,6 +21,7 @@ CURATION_DIR = ROOT / "data" / "processed" / "curation"
 sys.path.insert(0, str(ROOT / "src"))  # or: pip install -e .
 
 from carbocurator.roles import ROLE_SPECS  # noqa: E402
+from _runfiles import batch_files  # noqa: E402
 
 
 def load(run: str):
@@ -31,7 +32,7 @@ def load(run: str):
         raise SystemExit(f"run not found: {run}")
     curations, runlogs, errors = [], [], []
     for stem, sink in (("curations", curations), ("runlog", runlogs), ("errors", errors)):
-        for path in sorted(d.glob(f"{stem}_batch_*.jsonl")):
+        for path in batch_files(d, stem):
             with open(path, encoding="utf-8") as f:
                 for line in f:
                     if line.strip():

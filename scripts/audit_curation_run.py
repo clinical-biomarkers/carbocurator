@@ -37,6 +37,7 @@ sys.path.insert(0, str(ROOT / "src"))  # or: pip install -e .
 from carbocurator.roles import ROLE_SPECS, ROLE_LIST            # noqa: E402
 from carbocurator.schemas import build_structure_schema          # noqa: E402
 from carbocurator.text.normalize import normalize_lookup_key              # noqa: E402
+from _runfiles import batch_files                                # noqa: E402
 
 WORKSPACE = ROOT / "data" / "workspace"
 FAILS: list[str] = []
@@ -53,7 +54,7 @@ def load(run: str):
         raise SystemExit(f"run not found: {run}")
     cur, logs, errs = [], [], []
     for stem, sink in (("curations", cur), ("runlog", logs), ("errors", errs)):
-        for p in sorted(d.glob(f"{stem}_batch_*.jsonl")):
+        for p in batch_files(d, stem):
             with open(p, encoding="utf-8") as f:
                 for line in f:
                     if line.strip():

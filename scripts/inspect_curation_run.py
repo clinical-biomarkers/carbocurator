@@ -25,6 +25,7 @@ CURATION_DIR = ROOT / "data" / "processed" / "curation"
 sys.path.insert(0, str(ROOT / "src"))  # or: pip install -e .
 
 from carbocurator.roles import ROLE_SPECS, ROLE_LIST  # noqa: E402
+from _runfiles import batch_files  # noqa: E402
 
 # Specimen words used only to estimate how many missing specimens were recoverable from the
 # evidence text. Diagnostic aid for this report — the pipeline itself does not use this list.
@@ -49,7 +50,7 @@ def read_jsonl(path: Path):
 
 def collect(run_dir: Path, stem: str):
     rows = []
-    for path in sorted(run_dir.glob(f"{stem}_batch_*.jsonl")):
+    for path in batch_files(run_dir, stem):
         rows.extend(read_jsonl(path))
     return rows
 
