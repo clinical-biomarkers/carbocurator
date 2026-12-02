@@ -155,7 +155,9 @@ Slurm/HPC run:
 sbatch main_slurm.sh
 ```
 
-The Slurm script loads an Ollama module, starts the Ollama server, and executes the same graph pipeline.
+The Slurm script loads an Ollama module, starts the Ollama server, activates the repo's `.venv`, and
+executes the same graph pipeline. Submit it from the repo root, and create the `.venv` on the cluster
+(Setup steps 3-4): a virtual environment built on another machine does not move.
 
 <p align="right"><a href="#readme-top">back to top ^</a></p>
 

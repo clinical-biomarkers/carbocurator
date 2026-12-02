@@ -18,7 +18,8 @@ export OLLAMA_MAX_LOADED_MODELS=2
 export OLLAMA_KEEP_ALIVE=30m
 export OLLAMA_CONTEXT_LENGTH=20000
 
-# Set conda environment
+# Python environment: the repo's .venv, created on the cluster itself (see README, Setup)
+source .venv/bin/activate
 
 
 ###################################################
