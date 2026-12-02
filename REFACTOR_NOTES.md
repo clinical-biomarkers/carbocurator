@@ -80,6 +80,7 @@ delete and rebuild it).
 | 18 | Golden driver also runs the baseline (src/agent) layout, so recordings are made on e0c4678 and replayed on main; recording steps updated | verified: scripted re-record on a baseline worktree = same 49 request keys, zero output diffs |
 | 19 | Cassettes store the client library versions (`libraries`); a replay miss prints recorded vs installed versions; driver puts src/ on sys.path so `python -m tests.golden.record` also works on main; scripted cassette stamped with its versions | tests only. Stamp evidence: scripted re-record on main in gly_env = identical 49 entries (order included) and byte-identical expected outputs; the only cassette diff is the added `libraries` block |
 | 20 | Removed a redundant `nonlocal s_counter` in `text.corpus.index_corpus` (see Deletions) | golden + unit tests unchanged (107 passed) |
+| 21 | README Development section: cassettes are tied to the recorded client library versions | docs only |
 
 ## Deletions
 | commit | item | evidence |

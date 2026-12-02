@@ -471,5 +471,7 @@ python -m pytest            # offline: unit tests, prompt/role/schema snapshots,
 - **Golden replay** (`tests/golden/`): fixture articles in `tests/fixtures/golden/` are run through the
   real graph with every model/API call replayed from a cassette, and all exported files are compared
   field by field. Recording real replies on a GPU machine is described in `REFACTOR_NOTES.md`.
+  A cassette is tied to the client library versions it was recorded with (stored in its `libraries`
+  block; the scripted one needs langchain-ollama 1.1.0). A replay miss prints any version difference.
 - **Model layer**: `carbocurator.llm` imports nothing else from the package and can be reused alone.
 - Refactor history and every deletion with its evidence: `REFACTOR_NOTES.md`.
