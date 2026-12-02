@@ -6,6 +6,7 @@
 -->
 
 <!-- PROJECT SHIELDS -->
+
 [![Pipeline][pipeline-shield]][pipeline-url]
 [![Issues][issues-shield]][issues-url]
 
@@ -20,7 +21,7 @@
 	<p align="center">
 		LLM-assisted pipeline for screening glycoscience literature and curating glycan-disease biomarker relations.
 		<br />
-		<a href="#about-this-project"><strong>Explore the docs >></strong></a>
+		<a href="#getting-started"><strong>Quick Start >></strong></a>
 		<br />
 		<br />
 		<a href="#usage">Usage</a>
@@ -217,28 +218,30 @@ The Slurm script loads an Ollama module, starts the Ollama server, and executes 
 The graph in `src/carbocurator/graph.py` runs the following workflow:
 
 1. `N01_AbstractScreener`
-Decides `RELEVANT/IRRELEVANT`, study type, and whether full text is needed.
+   Decides `RELEVANT/IRRELEVANT`, study type, and whether full text is needed.
 
 2. `N02_FullTextRetrieval` (conditional)
-If PMCID is available and full text is needed, fetches and parses PMC JATS XML.
+   If PMCID is available and full text is needed, fetches and parses PMC JATS XML.
 
 3. `N03/N03a` Glycan NER
-Extracts glycan structure terms and sentence evidence from full text or abstract mode.
-Excludes umbrella terms and undecipherable peak labels (e.g., `GP20`, `IGP33`), and keeps the
-glycan term pure (no protein/tissue names; bare adjectives become `<adjective> glycan`).
+   Extracts glycan structure terms and sentence evidence from full text or abstract mode.
+   Excludes umbrella terms and undecipherable peak labels (e.g., `GP20`, `IGP33`), and keeps the
+   glycan term pure (no protein/tissue names; bare adjectives become `<adjective> glycan`).
 
 4. `N04/N04a` Relation Extraction (role-driven)
-Three simple steps so each call stays within the small model's limits:
+   Three simple steps so each call stays within the small model's limits:
+
 - role identification: which of the 7 BEST biomarker roles the article supports, and the glycans for each;
-- per-role *describe*: the role definition plus its guided questions, which are written to
+- per-role _describe_: the role definition plus its guided questions, which are written to
   cover that role's required fields;
-- per-role *structure*: grammar-constrained JSON with that role's schema.
-Roles are a non-exclusive list, so a glycan playing several roles yields one relation with a role
-list and role-keyed annotations. Role specs live in `src/carbocurator/roles/roles.yaml`.
+- per-role _structure_: grammar-constrained JSON with that role's schema.
+  Roles are a non-exclusive list, so a glycan playing several roles yields one relation with a role
+  list and role-keyed annotations. Role specs live in `src/carbocurator/roles/roles.yaml`.
 
 5. `N05_OntologyMapper` (deterministic)
-No LLM tool-calling loop. Each entity is resolved by exact/alias lookup, then semantic search
-(top-k = 8); only semantic-only hits go to a single bounded adjudication call. Type-aware routing:
+   No LLM tool-calling loop. Each entity is resolved by exact/alias lookup, then semantic search
+   (top-k = 8); only semantic-only hits go to a single bounded adjudication call. Type-aware routing:
+
 - glycan → bGSL (exact term/exact-synonym match + semantic only; **no fuzzy match**)
 - disease → DOID
 - specimen → UBERON/CL (tissue/organ/fluid/circulating cell) or Cellosaurus (cell line)
@@ -247,19 +250,19 @@ No LLM tool-calling loop. Each entity is resolved by exact/alias lookup, then se
 
 Every API-backed lookup (UniProt, Cellosaurus, NCBI Taxonomy) **verifies** its result: a record is
 accepted only when the query IS one of that record's own labels, never merely a substring of one.
-This is not optional polish — `protein_name:IgG` returns the IgG *receptor* and
-`protein_name:transferrin` the transferrin *receptor*, and taking the first hit unchecked made
+This is not optional polish — `protein_name:IgG` returns the IgG _receptor_ and
+`protein_name:transferrin` the transferrin _receptor_, and taking the first hit unchecked made
 ~65% of protein ids wrong in an earlier run.
 A match is never forced; entities with no true equivalent stay unmapped.
 
 6. `N06_ValidateRefine`
-Role-aware validation: checks the evidence supports the assigned role and its required fields,
-applies fix/split/reject, and deduplicates relations. The validator is told when a relation is
-one component of a multi-marker panel, so a component is judged on panel membership rather than
-on whether it performs alone.
+   Role-aware validation: checks the evidence supports the assigned role and its required fields,
+   applies fix/split/reject, and deduplicates relations. The validator is told when a relation is
+   one component of a multi-marker panel, so a component is judged on panel membership rather than
+   on whether it performs alone.
 
 7. `N08_Exporter`
-Writes batched JSONL artifacts to `data/processed/curation/<run_name>/`.
+   Writes batched JSONL artifacts to `data/processed/curation/<run_name>/`.
 
 ### Updating the protein-complex lexicon
 
@@ -341,17 +344,17 @@ python scripts/compare_curation_runs.py <run_a> <run_b>
 
 ### Data Source
 
-| Resource | Role in Pipeline | Access Method |
-| --- | --- | --- |
-| PubMed | Primary literature discovery + abstracts | NCBI Entrez via `scripts/fetch_abstracts.py` |
-| PubMed Central (PMC) | Full-text retrieval for selected PMCID articles | Entrez `efetch(db="pmc")` in `utils.retrieve_pmc_fulltext` |
-| bGSL (Biomarker Glycan Structure Lexicon; supersedes the retired GSD) | Glycan term mapping target | `data/workspace/bgsl_terms.txt` + Chroma in `data/workspace/bgsl_vectorstore/` |
-| Disease Ontology (DOID) | Disease normalization | Local text resource + Chroma |
-| Uberon / CL | Specimen and anatomy normalization | Local text resource + Chroma |
-| Cellosaurus | Cell line normalization | REST API lookup (verified; several code spellings tried) |
-| Gene Ontology (`cellular_component`) | Protein-complex normalization | `data/workspace/go_complex_terms.txt` + Chroma |
-| NCBI Taxonomy | Species normalization | Entrez taxonomy queries |
-| UniProt | Single-gene protein normalization | UniProt REST (`reviewed:true`, label-verified) |
+| Resource                                                              | Role in Pipeline                                | Access Method                                                                  |
+| --------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| PubMed                                                                | Primary literature discovery + abstracts        | NCBI Entrez via `scripts/fetch_abstracts.py`                                   |
+| PubMed Central (PMC)                                                  | Full-text retrieval for selected PMCID articles | Entrez `efetch(db="pmc")` in `utils.retrieve_pmc_fulltext`                     |
+| bGSL (Biomarker Glycan Structure Lexicon; supersedes the retired GSD) | Glycan term mapping target                      | `data/workspace/bgsl_terms.txt` + Chroma in `data/workspace/bgsl_vectorstore/` |
+| Disease Ontology (DOID)                                               | Disease normalization                           | Local text resource + Chroma                                                   |
+| Uberon / CL                                                           | Specimen and anatomy normalization              | Local text resource + Chroma                                                   |
+| Cellosaurus                                                           | Cell line normalization                         | REST API lookup (verified; several code spellings tried)                       |
+| Gene Ontology (`cellular_component`)                                  | Protein-complex normalization                   | `data/workspace/go_complex_terms.txt` + Chroma                                 |
+| NCBI Taxonomy                                                         | Species normalization                           | Entrez taxonomy queries                                                        |
+| UniProt                                                               | Single-gene protein normalization               | UniProt REST (`reviewed:true`, label-verified)                                 |
 
 ### Output Data Artifacts
 
@@ -383,13 +386,13 @@ Example:
 
 ```json
 {
-	"processing_id": "PID:0000001",
-	"pmid": "40662295",
-	"pmcid": "12269659",
-	"title": "Trispecific SEED antibodies engineered for neutrophil-mediated cell killing.",
-	"abstract": "Immunoglobulin (Ig) A has attracted interest...",
-	"keywords": ["ADCC", "EGFR"],
-	"mesh_names": ["Humans", "Protein Engineering"]
+  "processing_id": "PID:0000001",
+  "pmid": "40662295",
+  "pmcid": "12269659",
+  "title": "Trispecific SEED antibodies engineered for neutrophil-mediated cell killing.",
+  "abstract": "Immunoglobulin (Ig) A has attracted interest...",
+  "keywords": ["ADCC", "EGFR"],
+  "mesh_names": ["Humans", "Protein Engineering"]
 }
 ```
 
@@ -419,34 +422,42 @@ Example relation snippet:
 
 ```json
 {
-	"glycan_name": "core fucosylation",
-	"glycan_mapped_name": "core fucosylated N-glycan",
-	"glycan_id": "bGSL:...",
-	"disease_name": "hepatocellular carcinoma",
-	"disease_mapped_name": "hepatocellular carcinoma",
-	"disease_id": "DOID:684",
-	"specimen": {
-		"original": "serum",
-		"annotation": null,
-		"mapped_name": "blood serum",
-		"mapped_id": "UBERON:0001977",
-		"category": "tissue",
-		"ontology": "UBERON",
-		"source": "extracted"
-	},
-	"sample_preparation": "IgG isolated from serum on protein G beads; N-glycans released with PNGase F",
-	"measurement_method": ["UPLC-HILIC-FLD"],
-	"biomarker_role": ["diagnostic", "monitoring"],
-	"role_annotations": {
-		"diagnostic": {"target_condition": "hepatocellular carcinoma", "diagnostic_task": "presence_absence", "comparison_group": "healthy controls"},
-		"monitoring": {"repeated_measurement": "serial serum sampling", "monitored_entity": "tumor burden", "change_direction": "rising"}
-	},
-	"is_multicomponent": false,
-	"direction": "increased",
-	"metrics": [{"name": "AUC", "value": 0.84, "raw": "AUC 0.84"}],
-	"evidence_sentences": [
-		{"sentence": "...", "section": "ABSTRACT", "sentence_index": 7}
-	]
+  "glycan_name": "core fucosylation",
+  "glycan_mapped_name": "core fucosylated N-glycan",
+  "glycan_id": "bGSL:...",
+  "disease_name": "hepatocellular carcinoma",
+  "disease_mapped_name": "hepatocellular carcinoma",
+  "disease_id": "DOID:684",
+  "specimen": {
+    "original": "serum",
+    "annotation": null,
+    "mapped_name": "blood serum",
+    "mapped_id": "UBERON:0001977",
+    "category": "tissue",
+    "ontology": "UBERON",
+    "source": "extracted"
+  },
+  "sample_preparation": "IgG isolated from serum on protein G beads; N-glycans released with PNGase F",
+  "measurement_method": ["UPLC-HILIC-FLD"],
+  "biomarker_role": ["diagnostic", "monitoring"],
+  "role_annotations": {
+    "diagnostic": {
+      "target_condition": "hepatocellular carcinoma",
+      "diagnostic_task": "presence_absence",
+      "comparison_group": "healthy controls"
+    },
+    "monitoring": {
+      "repeated_measurement": "serial serum sampling",
+      "monitored_entity": "tumor burden",
+      "change_direction": "rising"
+    }
+  },
+  "is_multicomponent": false,
+  "direction": "increased",
+  "metrics": [{ "name": "AUC", "value": 0.84, "raw": "AUC 0.84" }],
+  "evidence_sentences": [
+    { "sentence": "...", "section": "ABSTRACT", "sentence_index": 7 }
+  ]
 }
 ```
 
